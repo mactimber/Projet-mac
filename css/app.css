@@ -451,3 +451,360 @@ body.viewer #map { bottom: 0; }
 .print-layout .f-inset-side { display: none !important; }
 .f-inset.side { width: 62%; max-width: 400px; }
 .print-layout .f-inset.side { width: 110mm; }
+
+/* ================================================================ */
+/* Fiche au format CFPF : plan de secours, plan d'organisation,      */
+/* attribution du travail (3 pages A4 paysage)                       */
+/* ================================================================ */
+.cf-page { max-width: 297mm; }
+.cf-head { display: flex; gap: 12px; align-items: center; border-bottom: 3px solid var(--red); padding-bottom: 6px; margin-bottom: 8px; }
+.cf-head-txt { flex: 1; min-width: 0; }
+.cf-titre { font-size: 24px; font-weight: 800; line-height: 1.1; }
+.cf-sous { font-size: 14px; color: #333; font-weight: 700; min-height: 1em; }
+.cf-head .f-row { font-weight: 400; margin-top: 2px; }
+.cf-head .f-row > span { display: none; }
+.cf-head .f-auto textarea { font-size: 15px; border: 0; border-bottom: 1.5px dotted #999; padding: 1px 2px; }
+/* Coordonnées H et T */
+.cf-coords { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cf-box { border: 3px solid; border-radius: 6px; padding: 6px 10px; min-width: 0; }
+.cf-h { border-color: #e31e24; }
+.cf-t { border-color: #1a8fd0; }
+.cf-box-t { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; letter-spacing: .03em; }
+.cf-h .cf-box-t { color: #c00000; }
+.cf-t .cf-box-t { color: #0d5f8f; }
+.cf-box-t small { font-weight: 400; font-size: 11px; color: #555; letter-spacing: 0; }
+.cf-box-v { margin: 2px 0 0 38px; }
+.cf-big { display: block; font-family: ui-monospace, Menlo, monospace; font-weight: 800; font-size: 26px; line-height: 1.15; white-space: nowrap; }
+.cf-h .cf-big { color: #c00000; }
+.cf-t .cf-big { color: #0d5f8f; }
+.cf-wgs { display: block; font-size: 11px; color: #444; }
+.cf-t .f-row { margin: 3px 0 0 38px; font-size: 11px; }
+.cf-t .f-row > span { color: #555; }
+/* Numéros d'urgence */
+.cf-nums { display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; align-items: center; margin-top: 8px; padding: 6px 8px; background: #f1f1f1; border-radius: 6px; }
+.cf-num-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 10px; }
+.cf-num { display: flex; align-items: center; gap: 5px; font-size: 11.5px; white-space: nowrap; }
+.cf-num svg { flex: none; }
+.cf-num b { font-size: 17px; }
+.cf-contacts { display: grid; gap: 3px; }
+.cf-contacts .f-row { grid-template-columns: 9.5em 1fr; font-size: 11.5px; }
+/* Cartes */
+.cf-mapsec, .cf-orgmap { margin-top: 8px; }
+.cf-page .f-mapwrap { position: relative; }
+.cf-page #fiche-map, .cf-page #org-map { height: 62vh; min-height: 320px; border: 1px solid #999; border-radius: 4px; margin: 0; }
+.cf-label {
+  position: absolute; top: 8px; left: 8px; z-index: 510; background: #fff; border: 2px solid #111; border-radius: 4px;
+  padding: 2px 8px; font-weight: 800; font-size: 13px; pointer-events: none;
+}
+.cf-secours .inset-tl .f-inset { top: 40px; }
+.cf-page .f-recadrer { top: auto; bottom: 34px; }
+.cf-under { display: flex; align-items: flex-end; gap: 12px; margin-top: 4px; }
+.cf-under-txt { flex: 1; min-width: 0; }
+.cf-under-txt b { font-size: 13px; }
+.cf-under .f-legend { margin-top: 2px; }
+.cf-under .f-qr { flex-direction: column; text-align: center; gap: 2px; font-size: 9.5px; margin-left: 0; }
+.cf-under .f-qr #f-qr-img svg { width: 24mm; height: 24mm; }
+/* En-tête du plan d'organisation */
+.cf-info { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+.cf-field { display: grid; grid-template-columns: 11em 1fr; align-items: baseline; gap: 6px; font-size: 12.5px; }
+.cf-field > span { font-weight: 700; color: #333; }
+.cf-field input { font-size: 13px; padding: 2px; }
+.cf-val { border-bottom: 1.5px dotted #999; min-height: 22px; padding: 2px; font-size: 13px; }
+.cf-period { display: flex; align-items: center; gap: 4px; }
+.cf-period input { min-width: 0; }
+.cf-orgmap { display: grid; grid-template-columns: 1fr 210px; gap: 10px; align-items: start; }
+.cf-legend-col { font-size: 12px; }
+.cf-legend-col .f-legend { flex-direction: column; flex-wrap: nowrap; gap: 4px; margin-top: 4px; }
+/* Pied de page */
+.cf-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; padding-top: 3px; border-top: 1px solid #bbb; font-size: 10.5px; color: #444; }
+@media (max-width: 700px) {
+  .cf-coords, .cf-nums, .cf-info, .cf-orgmap { grid-template-columns: 1fr; }
+  .cf-big { font-size: 22px; white-space: normal; }
+  .cf-num-list { grid-template-columns: repeat(2, 1fr); }
+  .cf-field { grid-template-columns: 1fr; gap: 0; }
+}
+
+/* Impression : 3 pages A4 paysage (281 × 194 mm utiles) */
+.print-layout .page.cf-page { width: 281mm; max-width: none; height: 193mm; padding: 0; margin: 0; overflow: hidden; display: flex; flex-direction: column; font-size: 12px; break-after: page; page-break-after: always; }
+.print-layout .page.cf-page:last-of-type { break-after: auto; page-break-after: auto; }
+.print-layout .page.cf-attr { height: auto; min-height: 0; overflow: visible; }
+.print-layout .cf-coords { grid-template-columns: 1fr 1fr; }
+.print-layout .cf-nums { grid-template-columns: 1.3fr 1fr; margin-top: 2mm; padding: 1.5mm 2mm; }
+.print-layout .cf-num-list { grid-template-columns: repeat(6, auto); }
+.print-layout .cf-info { grid-template-columns: 1fr 1fr; }
+.print-layout .cf-field { grid-template-columns: 11em 1fr; }
+.print-layout .cf-big { font-size: 24px; white-space: nowrap; }
+.print-layout .cf-head { margin-bottom: 2mm; padding-bottom: 1mm; }
+.print-layout .cf-titre { font-size: 20px; }
+.print-layout .cf-mapsec, .print-layout .cf-orgmap { flex: 1; min-height: 0; margin-top: 2mm; }
+.print-layout .cf-mapsec { display: flex; flex-direction: column; }
+.print-layout .cf-mapsec .f-mapwrap { flex: 1; min-height: 0; }
+.print-layout .cf-orgmap { display: grid; grid-template-columns: 1fr 58mm; grid-template-rows: 100%; }
+.print-layout .cf-orgmap .f-mapwrap { height: 100%; }
+/* Leaflet met « position: relative » directement sur la carte : !important pour qu'elle remplisse son cadre */
+.print-layout .cf-page #fiche-map, .print-layout .cf-page #org-map { position: absolute !important; inset: 0; width: auto; height: auto; min-height: 0; margin: 0; }
+.print-layout .cf-under { flex: none; height: 24mm; margin-top: 1mm; }
+.print-layout .cf-under .f-qr #f-qr-img svg { width: 20mm; height: 20mm; }
+.print-layout .cf-under .f-legend { font-size: 10px; gap: 1px 8px; }
+.print-layout .cf-under .f-legend svg { height: 13px; }
+.print-layout .cf-legend-col .f-legend { font-size: 10.5px; gap: 2px; }
+.print-layout .cf-legend-col .f-legend svg { height: 16px; }
+.print-layout .cf-foot { flex: none; margin-top: 1.5mm; }
+.print-layout .cf-label { font-size: 12px; }
+@media print {
+  @page { size: A4 portrait; margin: 8mm; }
+  .cf-page { break-inside: avoid; }
+}
+/* Impression : plus de place pour la carte du plan de secours */
+.print-layout .cf-box { padding: 1mm 3mm; border-width: 2.5px; }
+.print-layout .cf-box-v { margin-top: 0; }
+.print-layout .cf-big { font-size: 22px; }
+.print-layout .cf-under { height: 19mm; }
+.print-layout .cf-under .f-qr #f-qr-img svg { width: 17mm; height: 17mm; }
+.print-layout .cf-under .f-qr span { font-size: 8px; }
+.print-layout .cf-head .f-auto textarea { font-size: 13px; }
+
+/* Coordonnées H et T bien lisibles (comme le plan CFPF) */
+.cf-box { display: flex; align-items: center; gap: 12px; border-width: 2px; border-radius: 10px; padding: 8px 14px; }
+.cf-h { background: #fdeeee; border-color: #e31e24; }
+.cf-t { background: #eaf3fc; border-color: #1a8fd0; }
+.cf-sym { flex: none; line-height: 0; }
+.cf-box-c { flex: 1; min-width: 0; }
+.cf-box-t { display: block; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+.cf-big { font-family: Arial, Helvetica, system-ui, sans-serif; font-weight: 800; font-size: 34px; line-height: 1.05; letter-spacing: -.01em; }
+.cf-t .f-row { margin: 2px 0 0; }
+.cf-t .f-row > span { display: none; }
+.cf-t .f-auto textarea { background: transparent; border: 0; border-bottom: 1.5px dotted #8bb8db; padding: 1px 0; font-size: 15px; font-weight: 700; color: #1d2b36; }
+.cf-t .f-refresh { background: transparent; }
+@media (max-width: 700px) { .cf-big { font-size: 26px; } .cf-sym svg { width: 36px; height: 36px; } }
+.print-layout .cf-box { padding: 2mm 4mm; border-width: 2px; }
+.print-layout .cf-big { font-size: 31px; white-space: nowrap; }
+.print-layout .cf-t .f-auto textarea { border-bottom: 0; font-size: 13px; }
+.print-layout .cf-t .f-refresh { display: none; }
+
+/* Poignée pour tourner une direction d'abattage */
+.rot-handle { background: none; border: 0; }
+.rot-handle div {
+  width: 44px; height: 44px; border-radius: 50%; background: #1f9a3a; color: #fff; border: 3px solid #fff;
+  box-shadow: 0 2px 6px rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center;
+  font-size: 24px; font-weight: 700; touch-action: none; cursor: grab;
+}
+/* Étiquettes des coordonnées H et T sur la carte : bien visibles (fond blanc, grand texte) */
+.sym .lbl-heli, .sym .lbl-point_t {
+  background: #fff; font: 800 16px/1.25 Arial, Helvetica, system-ui, sans-serif; padding: 2px 8px; border-width: 3px; border-radius: 5px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .45); letter-spacing: 0;
+}
+.sym .lbl-heli { color: #b00000; border-color: #e31e24; }
+.sym .lbl-point_t { color: #0b4f7e; border-color: #1a8fd0; }
+.print-layout .sym .lbl-heli, .print-layout .sym .lbl-point_t { font-size: 15px; }
+
+/* Étape 2 : feuille des symboles plus discrète (la carte reste visible) */
+.sheet-headrow { display: flex; align-items: center; gap: 8px; position: sticky; top: -16px; background: #fff; z-index: 2; margin: -16px -16px 0; padding: 12px 16px 6px; }
+.sheet-headrow h2 { flex: 1; margin: 0; font-size: 17px; }
+.sheet-toggle { min-height: 0; padding: 6px 12px; font-size: 14px; font-weight: 700; border-radius: 18px; white-space: nowrap; }
+.sheet.reduit { max-height: none; overflow: hidden; }
+.sheet.reduit .sheet-body > :not(.sheet-headrow) { display: none; }
+.sheet.reduit .sheet-headrow { position: static; margin: -16px -16px -14px; }
+/* boutons de symboles compacts */
+.palette { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+.palette button { min-height: 66px; padding: 5px 3px; gap: 3px; border-radius: 10px; }
+.palette button svg { max-height: 26px; }
+.palette button span { font-size: 11.5px; line-height: 1.1; }
+.pal-title { margin: 8px 0 4px; font-size: 11.5px; }
+/* grand écran : la feuille devient un panneau sur le côté gauche */
+@media (min-width: 900px) {
+  .sheet {
+    left: 12px; right: auto; width: 360px; top: calc(var(--top) + env(safe-area-inset-top) + 12px); bottom: calc(var(--steps) + var(--safe-b) + 12px);
+    max-height: none; border-radius: 14px;
+  }
+  .sheet.reduit { top: auto; bottom: calc(var(--steps) + var(--safe-b) + 12px); }
+  .sheet-body { max-width: none; }
+  .palette { grid-template-columns: repeat(3, 1fr); }
+}
+/* téléphone : la feuille des symboles ne dépasse pas ~45 % de l'écran (on fait défiler les symboles) */
+@media (max-width: 899px) { .sheet:has(.palette) { max-height: 45%; } .sheet.reduit { max-height: none; } }
+/* Plans de la fiche plus lisibles (comme le plan CFPF) */
+.cf-page .lg-parcel { width: 22px; height: 14px; border: 2px solid #d62d20; background: rgba(232, 87, 63, .38); outline: 0; border-radius: 2px; }
+.cf-field > span { font-weight: 400; color: #555; }
+.cf-field input, .cf-val, .cf-period input { font-weight: 700; color: #111; }
+.cf-field input::placeholder, .cf-period input::placeholder { font-weight: 400; color: #aaa; }
+.cf-legend-col > b { display: block; font-size: 14px; color: #1f4d2b; border-bottom: 1.5px solid #ccc; padding-bottom: 3px; }
+.cf-legend-col .f-legend { gap: 7px; font-size: 12.5px; }
+.cf-head { border-bottom-color: #1f4d2b; }
+.cf-titre { color: #1f4d2b; }
+.print-layout .cf-legend-col .f-legend { gap: 5px; font-size: 11px; }
+
+/* Choix de l'orientation du PDF (barre de la fiche) */
+.orient-choix { display: flex; border-radius: 10px; overflow: hidden; border: 1.5px solid rgba(255,255,255,.7); }
+.orient-choix button { min-height: 0; border: 0; border-radius: 0; padding: 6px 10px; background: transparent; color: #fff; font-size: 13px; font-weight: 700; }
+.orient-choix button.on { background: #fff; color: var(--green); }
+@media (max-width: 420px) { .orient-choix button { padding: 6px 7px; font-size: 12px; } }
+/* aperçu à l'écran : pages plus étroites en portrait */
+.orient-portrait .cf-page { max-width: 210mm; }
+
+/* Impression en portrait : 194 × 281 mm utiles */
+.print-layout.orient-portrait .page.cf-page { width: 194mm; height: 280mm; }
+.print-layout.orient-portrait .page.cf-attr { height: auto; }
+.print-layout.orient-portrait .cf-big { font-size: 23px; }
+.print-layout.orient-portrait .cf-box { gap: 8px; padding: 2mm 3mm; }
+.print-layout.orient-portrait .cf-sym svg { width: 36px; height: 36px; }
+.print-layout.orient-portrait .cf-nums { grid-template-columns: 1fr; gap: 2mm; }
+.print-layout.orient-portrait .cf-num-list { grid-template-columns: repeat(6, auto); gap: 2px 6px; }
+.print-layout.orient-portrait .cf-num { font-size: 10px; }
+.print-layout.orient-portrait .cf-num b { font-size: 15px; }
+.print-layout.orient-portrait .cf-contacts { grid-template-columns: 1fr 1fr; gap: 2mm; }
+.print-layout.orient-portrait .cf-contacts .f-row { grid-template-columns: 7.5em 1fr; }
+.print-layout.orient-portrait .cf-field { grid-template-columns: 9.5em 1fr; }
+.print-layout.orient-portrait .cf-orgmap { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+.print-layout.orient-portrait .cf-legend-col .f-legend { flex-direction: row; flex-wrap: wrap; gap: 3px 12px; }
+.print-layout.orient-portrait .cf-legend-col > b { border-bottom: 0; padding: 0; }
+.print-layout.orient-portrait .f-inset { width: 62mm; }
+.print-layout.orient-portrait .f-inset.side { width: 95mm; }
+
+/* Cadenas des cartes de la fiche */
+.cf-lock {
+  position: absolute; top: 8px; right: 46px; z-index: 600; min-height: 0; height: 34px; min-width: 34px; padding: 0 9px;
+  border: 1.5px solid #333; border-radius: 8px; background: #fff; font-size: 16px; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.3);
+}
+.carte-libre .cf-lock { background: #1f9a3a; border-color: #1f9a3a; color: #fff; font-size: 13px; }
+.carte-libre #fiche-map, .carte-libre #org-map { outline: 3px solid #1f9a3a; outline-offset: -1px; }
+.f-mapwrap:not(.carte-libre) .leaflet-container { cursor: default; }
+.print-layout .cf-lock { display: none; }
+.print-layout .carte-libre #fiche-map, .print-layout .carte-libre #org-map { outline: 0; }
+
+/* Coordonnées H / T : la taille s'adapte à la largeur de l'encadré (portrait, téléphone, impression) */
+.cf-box-c { container-type: inline-size; }
+.cf-big { font-size: min(34px, 7.6cqi); white-space: nowrap; }
+.print-layout .cf-big { font-size: min(31px, 7.6cqi); }
+.print-layout.orient-portrait .cf-big { font-size: min(24px, 7.6cqi); }
+@media (max-width: 700px) { .cf-big { font-size: min(26px, 7.6cqi); } }
+.cf-t .f-refresh { align-self: flex-start; height: 30px; }
+/* Portrait : encadrés H et T l'un sous l'autre, sur toute la largeur (grands chiffres) */
+.orient-portrait .cf-coords, .print-layout.orient-portrait .cf-coords { grid-template-columns: 1fr; gap: 6px; }
+.print-layout.orient-portrait .cf-big { font-size: min(30px, 7.6cqi); }
+.print-layout.orient-portrait .cf-coords { gap: 2mm; }
+.print-layout.orient-portrait .cf-box { padding: 1.5mm 4mm; }
+
+/* ================================================================ */
+/* Page 1 compacte (comme le plan CFPF) : la carte prend la place    */
+/* ================================================================ */
+.cf-nums { grid-template-columns: auto 1fr auto; gap: 12px; }
+.cf-nums .f-qr { flex-direction: column; text-align: center; gap: 1px; font-size: 8.5px; margin: 0; }
+.cf-nums .f-qr #f-qr-img svg { width: 19mm; height: 19mm; }
+.cf-num-list { grid-template-columns: repeat(3, auto); }
+.cf-under { display: flex; align-items: center; gap: 10px; height: auto; margin-top: 3px; }
+.cf-under .f-legend { flex: 1; min-width: 0; margin: 0; font-size: 10.5px; gap: 2px 10px; }
+.cf-under .f-legend svg { height: 14px; }
+#f-ratio { white-space: nowrap; font-size: 11px; color: #333; }
+@media (max-width: 700px) {
+  .cf-nums { grid-template-columns: 1fr; }
+  .cf-nums .f-qr { flex-direction: row; justify-content: center; }
+  .cf-under { flex-direction: column; align-items: flex-start; }
+}
+
+/* Ordinateur : aperçu aux proportions de la feuille A4 (ce qu'on voit = le PDF) */
+@media (min-width: 900px) {
+  #fiche:not(.print-layout) .cf-page.cf-secours, #fiche:not(.print-layout) .cf-page.cf-org {
+    width: 100%; max-width: 297mm; aspect-ratio: 297 / 210; height: auto; display: flex; flex-direction: column; padding: 8mm;
+  }
+  #fiche.orient-portrait:not(.print-layout) .cf-page.cf-secours, #fiche.orient-portrait:not(.print-layout) .cf-page.cf-org {
+    max-width: 210mm; aspect-ratio: 210 / 297;
+  }
+  #fiche:not(.print-layout) .cf-mapsec { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #fiche:not(.print-layout) .cf-mapsec .f-mapwrap { flex: 1; min-height: 0; }
+  #fiche:not(.print-layout) .cf-orgmap { flex: 1; min-height: 0; grid-template-rows: 100%; }
+  #fiche:not(.print-layout) .cf-orgmap .f-mapwrap { height: 100%; }
+  #fiche.orient-portrait:not(.print-layout) .cf-orgmap { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+  #fiche.orient-portrait:not(.print-layout) .cf-legend-col .f-legend { flex-direction: row; flex-wrap: wrap; gap: 3px 12px; }
+  #fiche:not(.print-layout) .cf-page #fiche-map, #fiche:not(.print-layout) .cf-page #org-map {
+    position: absolute !important; inset: 0; height: auto; min-height: 0;
+  }
+}
+
+/* Impression : même page 1 compacte */
+.print-layout .cf-nums { grid-template-columns: auto 1fr auto; gap: 3mm; padding: 1.5mm 2.5mm; }
+.print-layout .cf-num-list { grid-template-columns: repeat(3, auto); gap: 1mm 4mm; }
+.print-layout .cf-contacts { grid-template-columns: 1fr; gap: 1mm; }
+.print-layout .cf-nums .f-qr #f-qr-img svg { width: 16mm; height: 16mm; }
+.print-layout .cf-under { height: auto; flex: none; margin-top: 1mm; }
+.print-layout .cf-under .f-legend { font-size: 9px; gap: 1px 8px; }
+.print-layout .cf-under .f-legend svg { height: 12px; }
+.print-layout #f-ratio { font-size: 10px; }
+.print-layout.orient-portrait .cf-nums { grid-template-columns: auto 1fr auto; gap: 2mm; }
+.print-layout.orient-portrait .cf-num-list { grid-template-columns: repeat(3, auto); gap: 1mm 3mm; }
+.print-layout.orient-portrait .cf-contacts { grid-template-columns: 1fr; }
+.print-layout.orient-portrait .cf-contacts .f-row { grid-template-columns: 6.5em 1fr; }
+/* Impression : en-tête et bandes encore plus serrés pour agrandir la carte du plan de secours */
+.print-layout .cf-page .f-logo-small { height: 10mm; margin-left: 2mm; }
+.print-layout .cf-head { margin-bottom: 1.5mm; padding-bottom: .5mm; gap: 6px; }
+.print-layout .cf-titre { font-size: 18px; }
+.print-layout .cf-sous, .print-layout .cf-head .f-auto textarea { font-size: 11.5px; line-height: 1.2; }
+.print-layout .cf-box { padding: 1mm 3.5mm; }
+.print-layout .cf-box-t { font-size: 9px; }
+.print-layout .cf-sym svg { width: 34px; height: 34px; }
+.print-layout .cf-t .f-auto textarea { font-size: 11px; line-height: 1.2; }
+.print-layout .cf-coords { gap: 2.5mm; }
+.print-layout .cf-nums { margin-top: 1.5mm; padding: 1mm 2.5mm; }
+.print-layout .cf-nums .f-qr #f-qr-img svg { width: 14mm; height: 14mm; }
+.print-layout .cf-nums .f-qr span { font-size: 7px; }
+.print-layout .cf-mapsec { margin-top: 1.5mm; }
+.print-layout .cf-under .f-legend { font-size: 8.5px; gap: 0 7px; }
+.print-layout .cf-under .f-legend svg { height: 11px; }
+.print-layout .cf-foot { margin-top: 1mm; padding-top: 1mm; font-size: 9.5px; }
+/* Avertissement : adresse du point T à vérifier sur place */
+.cf-avert { margin: 3px 0 0; font-size: 11px; line-height: 1.3; color: #8a4b00; background: #fff4e0; border-left: 3px solid #f39200; padding: 3px 6px; border-radius: 3px; }
+
+/* Police étroite pour les coordonnées H / T (IBM Plex Sans Condensed, licence SIL OFL, incluse pour le hors-ligne) */
+@font-face { font-family: 'PlexCond'; font-weight: 600; font-display: swap; src: url('../vendor/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'PlexCond'; font-weight: 700; font-display: swap; src: url('../vendor/fonts/ibm-plex-sans-condensed-latin-700-normal.woff2') format('woff2'); }
+.cf-big { font-family: 'PlexCond', 'Arial Narrow', Arial, sans-serif; font-weight: 700; letter-spacing: 0; font-size: min(38px, 9.4cqi); }
+.cf-box-t { font-family: 'PlexCond', Arial, sans-serif; font-weight: 700; letter-spacing: .04em; }
+.cf-t .f-auto textarea { font-family: 'PlexCond', Arial, sans-serif; font-weight: 600; }
+.print-layout .cf-big { font-size: min(34px, 9.4cqi); }
+/* Portrait : H et T restent côte à côte (police étroite = grands chiffres qui tiennent) */
+.orient-portrait .cf-coords, .print-layout.orient-portrait .cf-coords { grid-template-columns: 1fr 1fr; gap: 2.5mm; }
+.print-layout.orient-portrait .cf-big { font-size: min(30px, 9.4cqi); }
+.print-layout.orient-portrait .cf-sym svg { width: 30px; height: 30px; }
+.print-layout.orient-portrait .cf-box { gap: 6px; padding: 1.5mm 3mm; }
+@media (max-width: 700px) { .cf-big { font-size: min(32px, 9.4cqi); } }
+/* Téléphone : à l'écran, H et T toujours l'un sous l'autre (le PDF portrait garde les deux côte à côte) */
+@media (max-width: 700px) { #fiche:not(.print-layout) .cf-coords { grid-template-columns: 1fr; } }
+
+/* Annuler / rétablir (barre du haut) */
+.icon-btn.icon-histo { min-width: 36px; font-size: 22px; font-weight: 700; }
+.icon-btn.icon-histo:disabled { opacity: .35; }
+@media (max-width: 420px) { .icon-btn.icon-histo { min-width: 30px; font-size: 20px; } }
+
+/* Fiche : tout le contenu d'une carte est coupé au bord de son cadre (lignes, symboles, étiquettes) */
+.cf-page .f-mapwrap { overflow: hidden; clip-path: inset(0); }
+.cf-page .leaflet-container { overflow: hidden !important; }
+@media print {
+  .cf-page .f-mapwrap { overflow: hidden !important; clip-path: inset(0); }
+  .cf-page .leaflet-container { overflow: hidden !important; }
+}
+
+/* Chaque page tient sur une A4, même avec les marges par défaut de Chrome / Edge (~10 mm) */
+.print-layout .page.cf-page { width: 270mm; height: 182mm; margin: 0 auto; }
+.print-layout.orient-portrait .page.cf-page { width: 186mm; height: 268mm; }
+.print-layout .page.cf-attr, .print-layout.orient-portrait .page.cf-attr { height: auto; }
+
+/* Dates à l'impression : texte simple jj.mm.aaaa, sans icône ni cadre */
+.date-print { display: none; }
+.print-layout input[type=date] { display: none !important; }
+.print-layout .date-print { display: inline-block; font-weight: 700; font-size: 12.5px; padding: 2px 0; min-height: 1.2em; }
+.print-layout .date-print:empty { min-width: 26mm; border-bottom: 1px dotted #999; }
+.print-layout .cf-period { gap: 6px; }
+
+/* Taille d'un symbole (fenêtre du symbole) */
+.sp-size { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.sp-size span { flex: 1; font-weight: 700; }
+.sp-size button { min-height: 0; width: 38px; height: 34px; padding: 0; font-size: 20px; font-weight: 700; }
+.sp-size b { min-width: 3.6em; text-align: center; }
+
+/* Choix 1 plan (2 pages) / 2 plans (3 pages) */
+.plans-choix { min-height: 0; padding: 6px 10px; border-radius: 10px; border: 1.5px solid rgba(255,255,255,.7); background: transparent; color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.plans-choix.on { background: #fff; color: var(--green); }
+@media (max-width: 480px) { .plans-choix { padding: 6px 7px; font-size: 12px; } .fiche-bar { flex-wrap: wrap; } }
+/* page « plan d'organisation » absente en mode 1 plan (écran et impression) */
+.cf-page.cf-org[hidden], .print-layout .page.cf-page.cf-org[hidden] { display: none !important; }
+

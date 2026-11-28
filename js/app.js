@@ -28,8 +28,10 @@ const BASES = [
 const OVERLAYS = [
   { id: 'ch.kantone.cadastralwebmap-farbe', label: 'Cadastre (parcelles)', opacity: 0.85 },
   { id: 'ch.swisstopo.hangneigung-ueber_30', label: 'Pentes raides (> 30°)', opacity: 0.55 },
-  { id: 'ch.swisstopo.swissalti3d-reliefschattierung', label: 'Relief du terrain', opacity: 0.45 },
+  { id: 'ch.swisstopo.swissalti3d-reliefschattierung', label: 'Relief multidirectionnel (swissALTI3D)', opacity: 0.6, attribution: '© swisstopo' },
   { id: 'ch.bfe.elektrische-anlagen_ueber_36', label: 'Lignes électriques', opacity: 0.9 },
+  // Ajoutées le 26.11.2026 (désactivées par défaut ; même chargement WMS que les couches ci-dessus)
+  { id: 'ch.bafu.landesforstinventar-vegetationshoehenmodell_lidar', label: 'Hauteur de la végétation (Lidar IFN)', opacity: 0.6, attribution: '© OFEV / WSL' },
   {
     id: 'zones-s', label: 'Zones de protection des eaux (S1, S2, S3)', opacity: 0.65,
     // Couche cantonale du Valais, puis service intercantonal ; les noms de couches sont lus dans le GetCapabilities.
@@ -47,7 +49,7 @@ const makeBase = (id) => {
 const makeOverlay = (o) => L.tileLayer.wms('https://wms.geo.admin.ch/', {
   layers: o.id, format: 'image/png', transparent: true, version: '1.3.0', tileSize: 512,
   maxZoom: 21, opacity: o.opacity, crossOrigin: 'anonymous', bounds: SWISS.pad(0.1), lang: 'fr',
-  attribution: '© geo.admin.ch',
+  attribution: o.attribution || '© geo.admin.ch',
 });
 
 const map = L.map('map', { center: [46.8, 8.2], zoom: 8, minZoom: 7, maxZoom: 21, maxBounds: SWISS.pad(0.3), zoomControl: false });
@@ -57,7 +59,7 @@ map.pm.setLang('fr');
 
 const LS_LAYERS = 'rf2-layers';
 const layerState = Object.assign({ base: 'carte', overlays: [] }, JSON.parse(localStorage.getItem(LS_LAYERS) || '{}'));
-layerState.overlays = layerState.overlays.filter((id) => id !== 'ch.bafu.grundwasserschutzzonen');
+layerState.overlays = layerState.overlays.filter((id) => !['ch.bafu.grundwasserschutzzonen', 'ch.swisstopo.swissalti3d-reliefschattierung_multidirektional'].includes(id));
 let baseLayer = null;
 const overlayLayers = {};
 
@@ -211,7 +213,63 @@ let parcelLayer = null;
 
 const ACTIVE = 'rf-active-chantier';
 let saveTimer = null;
+
+/* ------------------------------------------------------------------ */
+/* Annuler / rétablir : historique du plan (parcelle et symboles)      */
+/* ------------------------------------------------------------------ */
+const histo = { passe: [], futur: [], dernier: null };
+const HISTO_MAX = 60;
+const etatPlan = () => JSON.stringify({ parcel: chantier.parcel || null, symbols: chantier.symbols || [] });
+/** Appelé à chaque enregistrement : garde l'état précédent si le plan a changé. */
+function memoriser() {
+  if (!chantier) return;
+  const e = etatPlan();
+  if (histo.dernier === null) histo.dernier = e;
+  if (e === histo.dernier) return;
+  histo.passe.push(histo.dernier);
+  if (histo.passe.length > HISTO_MAX) histo.passe.shift();
+  histo.futur = [];
+  histo.dernier = e;
+  majHisto();
+}
+function resetHisto() {
+  histo.passe = [];
+  histo.futur = [];
+  histo.dernier = chantier ? etatPlan() : null;
+  majHisto();
+}
+function majHisto() {
+  const u = document.getElementById('btn-undo');
+  const r = document.getElementById('btn-redo');
+  if (u) u.disabled = !histo.passe.length;
+  if (r) r.disabled = !histo.futur.length;
+}
+function restaurer(e) {
+  const o = JSON.parse(e);
+  chantier.parcel = o.parcel;
+  chantier.symbols = o.symbols;
+  histo.dernier = e;
+  hideRotate();
+  drawAll();
+  if (currentStep === 'parcelle') renderParcelSheet();
+  save();
+  majHisto();
+}
+function annuler() {
+  if (!histo.passe.length) return;
+  histo.futur.push(histo.dernier);
+  restaurer(histo.passe.pop());
+  toast('Modification annulée');
+}
+function retablir() {
+  if (!histo.futur.length) return;
+  histo.passe.push(histo.dernier);
+  restaurer(histo.futur.pop());
+  toast('Modification rétablie');
+}
+
 function save(delay = 400) {
+  memoriser();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, delay);
 }
@@ -272,6 +330,7 @@ async function openChantier(c) {
   localStorage.setItem(ACTIVE, chantier.id);
   $('#chantier-name').textContent = chantier.info.name || 'Chantier';
   drawAll();
+  resetHisto(); // l'historique est propre à chaque chantier
   if (chantier.view) map.setView([chantier.view.lat, chantier.view.lng], chantier.view.zoom);
   else if (parcelLayer) map.fitBounds(parcelLayer.getBounds().pad(0.3));
   closeSheet();
@@ -302,12 +361,20 @@ function drawParcel() {
   });
 }
 
+const layerById = new Map();
 function drawSymbols() {
   symbolGroup.clearLayers();
+  layerById.clear();
   for (const s of chantier.symbols) {
     const def = SYMBOL_BY_KIND[s.kind];
-    const layer = symbolLayer(s, { interactive: true, draggable: def && ['point', 'wedge', 'orient'].includes(def.mode) });
+    const layer = symbolLayer(s, {
+      interactive: true,
+      draggable: def && ['point', 'wedge', 'orient'].includes(def.mode),
+      // nom d'une zone : on peut le glisser où on veut
+      onLabelMove: (ll) => { s.labelPos = [ll.lat, ll.lng]; save(); },
+    });
     if (!layer) continue;
+    layerById.set(s.id, layer);
     layer.on('click', (e) => {
       if (placing) return;
       L.DomEvent.stop(e);
@@ -325,11 +392,13 @@ function drawSymbols() {
         }
         if (s.kind === 'heli' || s.kind === 'point_t') fetchPlace(s);
         if (def.coordLabel) layer.setIcon(symbolLayer(s).options.icon);
+        if (rotSel === s) drawRotate();
         save();
       });
     }
     layer.addTo(symbolGroup);
   }
+  drawRotate();
 }
 
 function symbolPopup(s, latlng) {
@@ -340,10 +409,11 @@ function symbolPopup(s, latlng) {
   div.innerHTML = `<div class="sp-head">${symbolSvg(s.kind, 26)} <b>${esc(def.label)}</b></div>
     ${movable ? `<div class="sp-coord">${formatLV95(s.lat, s.lng)}${s.alt ? ` · ${Math.round(s.alt)} m` : ''}</div>` : ''}
     ${s.kind === 'heli' && s.manual && chantier.parcel ? '<button type="button" data-a="center">Remettre au milieu de la parcelle</button>' : ''}
-    ${def.mode === 'wedge' || def.mode === 'orient' ? '<button type="button" data-a="rotate">Changer la direction</button>' : ''}
+    ${ROTATIFS.includes(def.mode) ? '<button type="button" data-a="rotate">Changer la direction</button>' : ''}
     ${(def.mode === 'point' || def.mode === 'orient') && !def.coordLabel ? `<button type="button" data-a="text">${s.text ? 'Modifier le texte' : 'Ajouter un texte'}</button>` : ''}
     ${def.mode === 'zone' ? `<div class="sp-coord">${esc(s.text || '')} · ${formatArea(polygonArea(L.polygon(s.pts))).split(' (')[0]}</div><button type="button" data-a="text">Renommer</button><button type="button" data-a="color">Changer la couleur</button>` : ''}
     ${movable ? '<p class="sp-hint">Pour déplacer : glissez le symbole.</p>' : ''}
+    <div class="sp-size"><span>Taille</span><button type="button" data-t="-1" aria-label="Plus petit">−</button><b>${Math.round((s.size || 1) * 100)} %</b><button type="button" data-t="1" aria-label="Plus grand">+</button></div>
     <button type="button" data-a="del" class="danger">Supprimer</button>`;
   const pop = L.popup({ autoPan: true }).setLatLng(movable ? [s.lat, s.lng] : latlng).setContent(div).openOn(map);
   const act = (name, fn) => div.querySelector(`[data-a=${name}]`)?.addEventListener('click', () => {
@@ -353,6 +423,16 @@ function symbolPopup(s, latlng) {
     save();
   });
   act('del', () => { chantier.symbols = chantier.symbols.filter((x) => x !== s); });
+  // Taille du symbole : de 50 % à 300 %, la fenêtre reste ouverte pour régler en plusieurs fois
+  div.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', (e) => {
+    L.DomEvent.stop(e);
+    const t = Math.min(3, Math.max(0.5, Math.round(((s.size || 1) + 0.25 * Number(b.dataset.t)) * 100) / 100));
+    if (t === 1) delete s.size;
+    else s.size = t;
+    div.querySelector('.sp-size b').textContent = `${Math.round(t * 100)} %`;
+    drawSymbols();
+    save();
+  }));
   act('center', () => { s.manual = false; autoHeli(chantier); });
   act('text', () => {
     const t = prompt(def.mode === 'zone' ? 'Nom de la zone :' : 'Texte affiché à côté du symbole :', s.text || '');
@@ -364,13 +444,11 @@ function symbolPopup(s, latlng) {
   });
   div.querySelector('[data-a=rotate]')?.addEventListener('click', () => {
     map.closePopup(pop);
-    rotating = s;
     $('#sheet').hidden = true;
-    hint(def.mode === 'wedge' ? 'Touchez la direction de chute.' : 'Touchez la direction de la longueur.', () => { rotating = null; hideHint(); });
+    showRotate(s);
+    hint(ROT_HINT[def.mode], () => { hideRotate(); hideHint(); });
   });
 }
-
-let rotating = null;
 
 /** Place automatiquement l'hélico au milieu de la parcelle (sauf si déplacé à la main). */
 function autoHeli(c) {
@@ -396,7 +474,8 @@ async function fetchPlace(s) {
   const pos = `${s.lat.toFixed(5)},${s.lng.toFixed(5)}`;
   s.placeFor = pos;
   try {
-    const p = await lookupPlace(s.lat, s.lng, { adresse: s.kind === 'point_t' });
+    // Pas d'adresse de bâtiment automatique (souvent fausse pour un point de rencontre) : lieu-dit et commune seulement
+    const p = await lookupPlace(s.lat, s.lng);
     if (s.placeFor !== pos) return; // le point a bougé entre-temps
     if (p.label) {
       s.place = p.label;
@@ -431,6 +510,7 @@ function openStep(step) {
   currentStep = step;
   $$('.steps button').forEach((b) => b.classList.toggle('active', b.dataset.step === step));
   $('#sheet').hidden = false;
+  $('#sheet').classList.toggle('reduit', false); // seule l'étape 2 peut être réduite
   if (step === 'parcelle') renderParcelSheet();
   if (step === 'symboles') renderSymbolSheet();
 }
@@ -541,16 +621,106 @@ function setParcel(ring) {
 let placing = null; // { kind, first?, pts? }
 const tempGroup = L.layerGroup().addTo(map);
 
+/*
+ * Symboles orientables (directions d'abattage, piles, début du travail) :
+ * un toucher pose le symbole, puis une poignée ⟳ se fait glisser avec le doigt.
+ *  - triangle et pile : la poignée tourne sur un cercle autour du symbole ;
+ *  - flèche « début du travail » : la poignée est la pointe de la flèche (direction et longueur).
+ */
+const ROTATIFS = ['wedge', 'orient', 'arrow'];
+const ROT_HINT = {
+  wedge: 'Tournez la poignée ⟳ autour de l\'arbre pour la direction de chute.',
+  orient: 'Tournez la poignée ⟳ pour le sens de la pile.',
+  arrow: 'Glissez la poignée ⟳ (pointe de la flèche) dans la direction du travail.',
+};
+const ROT_SUIVANT = {
+  wedge: 'Arbre suivant : touchez la carte, ou « Terminer ».',
+  orient: 'Pile suivante : touchez la carte, ou « Terminer ».',
+  arrow: 'Ou touchez la carte pour une autre flèche, puis « Terminer ».',
+};
+const rotGroup = L.layerGroup().addTo(map);
+let rotSel = null;
+const ROT_R = 58; // rayon du cercle de rotation (px)
+/** Redessine un seul symbole pendant qu'on le tourne (sans tout redessiner). */
+function refreshLayer(s) {
+  const old = layerById.get(s.id);
+  if (old?.setIcon && SYMBOL_BY_KIND[s.kind].mode !== 'arrow') {
+    old.setIcon(symbolLayer(s).options.icon);
+    return;
+  }
+  if (old) symbolGroup.removeLayer(old);
+  const l = symbolLayer(s, { interactive: false });
+  if (l) {
+    l.addTo(symbolGroup);
+    layerById.set(s.id, l);
+  }
+}
+function showRotate(s) {
+  rotSel = s;
+  drawRotate();
+}
+function hideRotate() {
+  rotSel = null;
+  rotGroup.clearLayers();
+}
+function drawRotate() {
+  rotGroup.clearLayers();
+  const s = rotSel;
+  if (!s || !chantier?.symbols.includes(s)) { rotSel = null; return; }
+  const fleche = SYMBOL_BY_KIND[s.kind]?.mode === 'arrow';
+  let pos;
+  if (fleche) {
+    pos = L.latLng(s.lat2, s.lng2);
+  } else {
+    const c = map.latLngToContainerPoint([s.lat, s.lng]);
+    const a = ((s.angle || 0) * Math.PI) / 180;
+    pos = map.containerPointToLatLng([c.x + ROT_R * Math.sin(a), c.y - ROT_R * Math.cos(a)]);
+    L.circleMarker([s.lat, s.lng], { radius: ROT_R, color: '#1f9a3a', weight: 2, dashArray: '4 6', fill: false, interactive: false }).addTo(rotGroup);
+  }
+  const h = L.marker(pos, {
+    draggable: true, zIndexOffset: 3000, keyboard: false,
+    icon: L.divIcon({ className: 'rot-handle', html: '<div>⟳</div>', iconSize: [44, 44], iconAnchor: [22, 22] }),
+  }).addTo(rotGroup);
+  h.on('drag', () => {
+    const ll = h.getLatLng();
+    if (fleche) {
+      s.lat2 = ll.lat;
+      s.lng2 = ll.lng;
+    } else s.angle = bearing([s.lat, s.lng], ll);
+    refreshLayer(s);
+  });
+  h.on('dragend', () => {
+    save();
+    drawSymbols(); // symboles de nouveau cliquables ; la poignée revient sur le cercle
+  });
+  h.on('click', (e) => L.DomEvent.stop(e));
+}
+map.on('zoomend', drawRotate);
+
 function renderSymbolSheet() {
   $('#sheet-body').innerHTML = `
-    <h2>2. Placer les symboles</h2>
+    <div class="sheet-headrow"><h2>2. Placer les symboles</h2><button type="button" class="sheet-toggle" id="sheet-toggle"></button></div>
     ${GROUPS.map((g) => `<h3 class="pal-title">${esc(g)}</h3><div class="palette">
       ${SYMBOLS.filter((s) => s.group === g).map((s) => `<button type="button" data-kind="${s.kind}">${symbolSvg(s.kind, 34)}<span>${esc(s.label)}</span></button>`).join('')}
     </div>`).join('')}
     <div class="big-actions"><button type="button" id="s-next" class="primary">Suivant : fiche de secours →</button></div>`;
   $$('.palette button').forEach((b) => b.addEventListener('click', () => startPlacing(b.dataset.kind)));
   $('#s-next').addEventListener('click', () => openFiche());
+  // Feuille repliable : on garde la carte visible
+  const appliquer = (r) => {
+    $('#sheet').classList.toggle('reduit', r);
+    $('#sheet-toggle').textContent = r ? '▴ Afficher les symboles' : '▾ Réduire';
+  };
+  let reduit = false;
+  try { reduit = localStorage.getItem(LS_SHEET) === '1'; } catch { /* stockage indisponible */ }
+  appliquer(reduit);
+  $('#sheet-toggle').addEventListener('click', () => {
+    reduit = !$('#sheet').classList.contains('reduit');
+    appliquer(reduit);
+    try { localStorage.setItem(LS_SHEET, reduit ? '1' : '0'); } catch { /* stockage indisponible */ }
+  });
 }
+const LS_SHEET = 'vd-sheet-reduit';
 
 function backToPalette() {
   stopPlacing();
@@ -574,6 +744,7 @@ function startPlacing(kind) {
 
 function stopPlacing() {
   placing = null;
+  hideRotate();
   tempGroup.clearLayers();
   map.getContainer().classList.remove('placing');
   hideHint();
@@ -589,9 +760,11 @@ function finishLine() {
 }
 
 function finishZone() {
-  const name = prompt('Nom de la zone (ex. Zone marécage, Arbres au tracteur, Hélico) :', '');
+  const def = SYMBOL_BY_KIND[placing.kind];
+  // zones « libres » : nom et couleur au choix ; zones typées (ex. rajeunissement) : couleur fixe, nom proposé
+  const name = prompt(def.zoneColor ? 'Nom affiché sur la zone (facultatif) :' : 'Nom de la zone (ex. Zone marécage, Arbres au tracteur, Hélico) :', def.defaultName || '');
   const used = chantier.symbols.filter((x) => x.kind === 'zone').length;
-  chantier.symbols.push({ id: uid(), kind: 'zone', pts: placing.pts.map((p) => [p.lat, p.lng]), text: name || '', color: ZONE_COLORS[used % ZONE_COLORS.length] });
+  chantier.symbols.push({ id: uid(), kind: def.kind, pts: placing.pts.map((p) => [p.lat, p.lng]), text: name || '', color: def.zoneColor || ZONE_COLORS[used % ZONE_COLORS.length] });
   placing.pts = [];
   tempGroup.clearLayers();
   drawSymbols();
@@ -600,50 +773,39 @@ function finishZone() {
 
 map.on('click', (e) => {
   const ll = e.latlng;
-  if (rotating) {
-    rotating.angle = bearing([rotating.lat, rotating.lng], ll);
-    rotating = null;
-    hideHint();
-    drawSymbols();
-    save();
+  if (!placing) {
+    if (rotSel) { hideRotate(); hideHint(); }
     return;
   }
-  if (!placing) return;
   const def = SYMBOL_BY_KIND[placing.kind];
 
-  if (def.mode === 'wedge' || def.mode === 'arrow' || def.mode === 'orient') {
-    if (!placing.first) {
-      placing.first = ll;
-      L.circleMarker(ll, { radius: 7, color: '#111', fillColor: def.color || '#1f9a3a', fillOpacity: 0.8 }).addTo(tempGroup);
-      $('#hint-text').textContent = { wedge: 'Touchez maintenant la direction de chute.', arrow: 'Touchez maintenant la direction du travail.', orient: 'Touchez maintenant dans quel sens la pile est allongée.' }[def.mode];
-      return;
+  if (ROTATIFS.includes(def.mode)) {
+    // Un toucher pose le symbole (même direction que le précédent du même genre) ; la poignée ⟳ l'oriente
+    const prev = [...chantier.symbols].reverse().find((x) => x.kind === def.kind);
+    const s = { id: uid(), kind: def.kind, lat: ll.lat, lng: ll.lng };
+    if (def.mode === 'arrow') {
+      const cap = prev ? bearing([prev.lat, prev.lng], [prev.lat2, prev.lng2]) : 45;
+      const c = map.latLngToContainerPoint(ll);
+      const a = (cap * Math.PI) / 180;
+      const bout = map.containerPointToLatLng([c.x + 60 * Math.sin(a), c.y - 60 * Math.cos(a)]);
+      s.lat2 = bout.lat;
+      s.lng2 = bout.lng;
+    } else {
+      s.angle = prev?.angle ?? (def.mode === 'orient' ? 90 : 0);
     }
-    const a = placing.first;
-    if (def.mode === 'orient') {
-      const t = prompt('Texte à côté de la pile (facultatif, ex. BS ME, Déchi) :', '');
-      chantier.symbols.push({ id: uid(), kind: def.kind, lat: a.lat, lng: a.lng, angle: bearing(a, ll), text: t || '' });
-      placing.first = null;
-      tempGroup.clearLayers();
-      drawSymbols();
-      save();
-      $('#hint-text').textContent = 'Pile suivante : touchez la pile, puis le sens.';
-      return;
-    }
-    if (def.mode === 'wedge') chantier.symbols.push({ id: uid(), kind: def.kind, lat: a.lat, lng: a.lng, angle: bearing(a, ll) });
-    else chantier.symbols.push({ id: uid(), kind: def.kind, lat: a.lat, lng: a.lng, lat2: ll.lat, lng2: ll.lng });
-    placing.first = null;
-    tempGroup.clearLayers();
+    // pas de question de texte à la pose : on touche le symbole ensuite pour en ajouter un
+    chantier.symbols.push(s);
+    rotSel = s;
     drawSymbols();
     save();
-    if (def.mode === 'arrow') return backToPalette();
-    $('#hint-text').textContent = 'Arbre suivant : touchez l\'arbre, puis la direction.';
+    $('#hint-text').textContent = `${ROT_HINT[def.mode]} ${ROT_SUIVANT[def.mode]}`;
     return;
   }
 
   if (def.mode === 'zone') {
     placing.pts.push(ll);
     tempGroup.clearLayers();
-    const color = ZONE_COLORS[chantier.symbols.filter((x) => x.kind === 'zone').length % ZONE_COLORS.length];
+    const color = def.zoneColor || ZONE_COLORS[chantier.symbols.filter((x) => x.kind === 'zone').length % ZONE_COLORS.length];
     (placing.pts.length > 2 ? L.polygon : L.polyline)(placing.pts, { color, weight: 3, dashArray: '6 6', fillOpacity: 0.15 }).addTo(tempGroup);
     placing.pts.forEach((p) => L.circleMarker(p, { radius: 6, color: '#111', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(tempGroup));
     $('#hint-text').textContent = placing.pts.length < 3 ? 'Touchez le coin suivant.' : `${placing.pts.length} coins. Touchez le suivant, ou « Terminer » pour nommer la zone.`;
@@ -667,9 +829,11 @@ map.on('click', (e) => {
 
   // Symbole ponctuel
   const s = { id: uid(), kind: def.kind, lat: ll.lat, lng: ll.lng };
-  if (def.askText !== undefined) {
-    const t = prompt(def.kind === 'texte' ? 'Texte à afficher :' : 'Texte à afficher (facultatif) :', def.askText);
-    if (t === null || (def.kind === 'texte' && !t)) return;
+  // Seul le symbole « Texte » demande son texte à la pose ; pour les autres, on touche le symbole
+  // ensuite (« Ajouter un texte ») si besoin.
+  if (def.kind === 'texte') {
+    const t = prompt('Texte à afficher :', def.askText || '');
+    if (!t) return;
     s.text = t;
   }
   if (def.unique) {
@@ -1143,4 +1307,14 @@ async function openViewer(plan) {
 })().catch((e) => {
   console.error(e);
   alert(`Erreur au démarrage : ${e.message}`);
+});
+
+/* Boutons et raccourcis Annuler / Rétablir */
+document.getElementById('btn-undo').addEventListener('click', annuler);
+document.getElementById('btn-redo').addEventListener('click', retablir);
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.target.closest('input, textarea, [contenteditable]')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); annuler(); }
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); retablir(); }
 });

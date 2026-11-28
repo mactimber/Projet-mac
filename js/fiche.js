@@ -1,14 +1,19 @@
 // Fiche de secours : affichée sur le téléphone et imprimable en A4 (PDF).
 
 import { SYMBOLS, SYMBOL_BY_KIND, symbolSvg } from './symbols.js';
-import { symbolLayer, esc, bearing, PARCEL_STYLE, PARCEL_STYLE_OUTLINE } from './draw.js';
-import { wgs84ToLV95, formatLV95, polygonArea, formatArea } from './swiss.js';
+import { symbolLayer, esc, bearing, PARCEL_STYLE_OUTLINE } from './draw.js';
+
+/** Périmètre de coupe sur les plans de la fiche : rempli de rouge, bien visible (comme le plan CFPF). */
+const PARCEL_FICHE = { color: '#d62d20', weight: 2.5, fillColor: '#e8573f', fillOpacity: 0.38 };
+import { wgs84ToLV95, formatLV95 } from './swiss.js';
 import { planLink, qrSvg } from './share.js';
 
 /** Contacts habituels du Triage forestier du Vallon. */
 export const DEFAUT_MEDECIN = 'Dr P. Candelier – 027 458 31 81';
-const ANCIEN_MEDECIN = 'Dr Philippe Candelier, Chalais – 027 458 31 81';
 export const DEFAUT_HOPITAL = 'Hôpital de Sion – 027 603 40 00';
+// anciennes valeurs par défaut de cette version : remplacées par celles du triage (une valeur écrite à la main est gardée)
+const ANCIENS_MEDECINS = ['Médecin de garde VD – 0848 133 133', 'Dr Philippe Candelier, Chalais – 027 458 31 81'];
+const ANCIEN_HOPITAL = 'CHUV, Lausanne – 021 314 11 11';
 
 /**
  * Responsables (nom, fonction, téléphone) : enregistrés seulement sur cet appareil,
@@ -36,17 +41,35 @@ function parseResponsables(text) {
   }).filter((r) => r.nom);
 }
 
-const NUMEROS = [
-  ['144', 'Ambulance'],
-  ['1414', 'Rega'],
-  ['112', 'Urgence'],
-  ['118', 'Pompiers'],
-  ['117', 'Police'],
-  ['145', 'Tox Info'],
+/* Numéros d'urgence du plan de secours, avec petits pictogrammes */
+const PICTO = (body, fond = '#fff') => `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="${fond}" stroke="#111" stroke-width="1.5"/>${body}</svg>`;
+const NUMS_SECOURS = [
+  ['144', 'Ambulance', PICTO('<path d="M10 5h4v5h5v4h-5v5h-4v-5H5v-4h5z" fill="#fff"/>', '#e31e24')],
+  ['117', 'Police', PICTO('<path d="M12 4.5l6 2.2v4.6c0 4-2.6 6.6-6 7.9-3.4-1.3-6-3.9-6-7.9V6.7z" fill="#fff"/>', '#1e4fa3')],
+  ['118', 'Pompiers', PICTO('<path d="M12 4c1 3.2 4.6 5 4.6 9a4.6 4.6 0 0 1-9.2 0c0-2 1-3.3 2-4.4.2 1.4.9 2.3 1.8 2.6-.6-2.4.1-5 .8-7.2z" fill="#fff"/>', '#e85d04')],
+  ['145', 'Tox Info', PICTO('<path d="M10 4.5h4v2.5l2 2.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 18V9.5l2-2.5z" fill="#fff"/><path d="M10.5 12.5h3M12 11v3" stroke="#2e7d32" stroke-width="1.6"/>', '#2e7d32')],
+  ['112', 'Urgence', PICTO('<path d="M8.6 5.5l2 3-1.4 1.4a8 8 0 0 0 4.4 4.4l1.4-1.4 3 2-1.2 2.4c-5.2.4-10.7-5.1-10.3-10.3z" fill="#fff"/>', '#444')],
 ];
+
+/** Plan de secours : groupes « Secours » et « Signalisation », ligne électrique, flèches de circulation. */
+function estSecours(kind) {
+  const d = SYMBOL_BY_KIND[kind];
+  return !!d && (d.group === 'Secours' || d.group === 'Signalisation' || kind === 'electrique' || kind === 'circulation');
+}
+/** Symboles du plan de la page 1 : secours seulement (2 plans) ou tout (1 plan). */
+function surPlan1(chantier, kind) {
+  return chantier.ficheDeuxPlans ? estSecours(kind) : estSecours(kind) || estOrga(kind);
+}
+/** Plan d'organisation : groupes Coupe, Zones et lignes, Logistique, Câble-grue, Nature ; textes, petit repère H, place hélicoptère et sentinelles. */
+function estOrga(kind) {
+  const d = SYMBOL_BY_KIND[kind];
+  return !!d && (['Coupe', 'Zones et lignes', 'Logistique et accès', 'Câble-grue', 'Nature et notes'].includes(d.group) || ['texte', 'heli', 'helico', 'sentinelle'].includes(kind));
+}
 
 const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '’');
 
+/* Page « Attribution du travail » : partie urgence comme l'application de base (sans le 1414) */
+const NUMEROS_ATTR = [['144', 'Ambulance'], ['112', 'Urgence'], ['118', 'Pompiers'], ['117', 'Police'], ['145', 'Tox Info']];
 function coordBlock(s) {
   const { E, N } = wgs84ToLV95(s.lat, s.lng);
   return `<span class="c-lv95">${fmt(E)} / ${fmt(N)}</span>
@@ -124,8 +147,8 @@ function startDictee(btn, textarea) {
 export function renderFiche(root, chantier, opt) {
   const info = chantier.info;
   // Valeurs habituelles du triage (modifiables sur la fiche ; une case vidée reste vide)
-  if (info.medecin === undefined || info.medecin === ANCIEN_MEDECIN) info.medecin = DEFAUT_MEDECIN;
-  if (info.hopital === undefined) info.hopital = DEFAUT_HOPITAL;
+  if (info.medecin === undefined || ANCIENS_MEDECINS.includes(info.medecin)) info.medecin = DEFAUT_MEDECIN;
+  if (info.hopital === undefined || info.hopital === ANCIEN_HOPITAL) info.hopital = DEFAUT_HOPITAL;
   const RESPONSABLES = getResponsables();
   if (info.responsable === undefined && info.resp_tel === undefined && RESPONSABLES[0]) {
     Object.assign(info, { responsable: RESPONSABLES[0].nom, resp_role: RESPONSABLES[0].role, resp_tel: RESPONSABLES[0].tel });
@@ -140,6 +163,27 @@ export function renderFiche(root, chantier, opt) {
         : `<input type="${type}" data-key="${key}" value="${esc(info[key] || '')}" placeholder="${esc(ph)}">`}
     </label>`;
 
+
+  const zones = chantier.symbols.filter((s) => s.kind === 'zone' && s.text);
+  const legendIcon = (d) => symbolSvg(d.kind, d.mode === 'point' && !['heli', 'point_t'].includes(d.kind) ? 20 : 18);
+
+  const DANGERS = ['Chute de hauteur', 'Chute de pierres', 'Bois mort', 'Ligne électrique', 'Route, trafic', 'Tiers (promeneurs…)', 'Pas de réseau mobile', 'Pente raide', 'Infrastructure (bâtiments, conduites…)', 'Autres'];
+  if (info.mesures === undefined && typeof info.dangers === 'string') info.mesures = info.dangers; // ancienne case « Dangers et mesures »
+  const coches = new Set(Array.isArray(info.dangers_coches) ? info.dangers_coches : []);
+  const T = sym('point_t')[0];
+  // Case remplie depuis la carte (lieu-dit, commune, adresse) tant qu'on ne l'a pas modifiée soi-même
+  // Point T : jamais d'adresse de bâtiment automatique (souvent fausse pour un point de rencontre) :
+  // seulement lieu-dit et commune ; l'adresse vérifiée sur place s'écrit à la main.
+  const lieuAuto = (key, point) => {
+    const p = point?.place || '';
+    return key === 'localite_t' ? p.split(' – ')[0] : p;
+  };
+  const placeRow = (key, label, point, ph) => `
+    <div class="f-row f-row-stack"><span>${label}</span><div class="f-auto">
+      <textarea data-key="${key}" rows="1" placeholder="${esc(ph)}">${esc(info[key] ?? (lieuAuto(key, point) || point?.text || ''))}</textarea>
+      ${point?.place ? `<button type="button" class="f-refresh no-print" data-refresh="${key}" data-place="${esc(lieuAuto(key, point))}" title="Reprendre depuis la carte (lieu-dit, commune)" aria-label="Reprendre depuis la carte">↻</button>` : ''}
+    </div></div>`;
+
   const coordLine = (kind, title) => {
     const list = sym(kind);
     return `<div class="f-row f-coordrow"><span>${symbolSvg(kind, 20)} ${title}</span><div class="f-val">${list.length
@@ -147,39 +191,131 @@ export function renderFiche(root, chantier, opt) {
       : '<span class="missing">à placer sur la carte (étape 2)</span>'}</div></div>`;
   };
 
-  const kindsUsed = SYMBOLS.filter((d) => chantier.symbols.some((s) => s.kind === d.kind) && !['texte', 'zone'].includes(d.kind));
-  const zones = chantier.symbols.filter((s) => s.kind === 'zone' && s.text);
-  const legendIcon = (d) => symbolSvg(d.kind, d.mode === 'point' && !['heli', 'point_t'].includes(d.kind) ? 20 : 18);
-  const area = chantier.parcel ? formatArea(polygonArea(L.polygon(chantier.parcel))).split(' (')[0] : '';
-
-  const DANGERS = ['Chute de hauteur', 'Chute de pierres', 'Bois mort', 'Ligne électrique', 'Route, trafic', 'Tiers (promeneurs…)', 'Pas de réseau mobile', 'Pente raide', 'Autres'];
-  if (info.mesures === undefined && typeof info.dangers === 'string') info.mesures = info.dangers; // ancienne case « Dangers et mesures »
-  const coches = new Set(Array.isArray(info.dangers_coches) ? info.dangers_coches : []);
-  const T = sym('point_t')[0];
-  // Case remplie depuis la carte (lieu-dit, commune, adresse) tant qu'on ne l'a pas modifiée soi-même
-  const placeRow = (key, label, point, ph) => `
-    <div class="f-row f-row-stack"><span>${label}</span><div class="f-auto">
-      <textarea data-key="${key}" rows="1" placeholder="${esc(ph)}">${esc(info[key] ?? point?.place ?? point?.text ?? '')}</textarea>
-      ${point?.place ? `<button type="button" class="f-refresh no-print" data-refresh="${key}" data-place="${esc(point.place)}" title="Reprendre depuis la carte" aria-label="Reprendre depuis la carte">↻</button>` : ''}
-    </div></div>`;
-
   const extras = opt.extraLayers ? opt.extraLayers() : [];
+
+  // Symboles affichés sur chaque plan (selon le groupe de symbols.js)
+  // 1 plan (2 pages, par défaut) ou 2 plans séparés (3 pages) pour un chantier compliqué
+  const deuxPlans = !!chantier.ficheDeuxPlans;
+  const nbPages = deuxPlans ? 3 : 2;
+  const kindsSec = SYMBOLS.filter((d) => surPlan1(chantier, d.kind) && chantier.symbols.some((s) => s.kind === d.kind) && !['texte', 'zone'].includes(d.kind));
+  const kindsOrg = SYMBOLS.filter((d) => estOrga(d.kind) && chantier.symbols.some((s) => s.kind === d.kind) && !['texte', 'zone'].includes(d.kind));
+  const zonesSansNom = chantier.symbols.some((s) => s.kind === 'zone' && !s.text);
+  const legende = (list, extra = '', libelles = {}) => `${chantier.parcel ? '<span><i class="lg-parcel"></i>Périmètre de coupe</span>' : ''}
+    ${list.map((d) => `<span>${legendIcon(d)}${esc(libelles[d.kind] || d.label)}</span>`).join('')}${extra}`;
+  const coordsGrand = (s) => {
+    if (!s) return '<span class="missing">à placer sur la carte (étape 2)</span>';
+    const { E, N } = wgs84ToLV95(s.lat, s.lng);
+    return `<span class="cf-big">${fmt(E)} / ${fmt(N)}</span>`;
+  };
+  const NORD = '<div class="f-north" aria-label="Nord"><svg width="26" height="40" viewBox="0 0 26 40"><path d="M13 2L22 30L13 25L4 30Z" fill="#333"/><path d="M13 2L13 25L4 30Z" fill="#888"/><text x="13" y="39" font-size="10" font-weight="700" text-anchor="middle" font-family="Arial,sans-serif" fill="#111">N</text></svg></div>';
+  const etabli = new Date().toLocaleDateString('fr-CH', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const champ = (key, label, ph = '') => `<div class="cf-field"><span>${esc(label)}</span><input data-key="${key}" value="${esc(info[key] || '')}" placeholder="${esc(ph)}"></div>`;
 
   root.innerHTML = `
   <div class="fiche-bar no-print">
     <button type="button" id="fiche-close">← Carte</button>
     <span class="spacer"></span>
+    <button type="button" id="fiche-plans" class="plans-choix ${deuxPlans ? 'on' : ''}" aria-pressed="${deuxPlans}" title="Chantier compliqué : plan de secours et plan d'organisation séparés">${deuxPlans ? '▣ 2 plans · 3 pages' : '▢ 1 plan · 2 pages'}</button>
     <button type="button" id="fiche-print" class="primary">🖨 Imprimer / PDF</button>
   </div>
 
-  <div class="fiche-calls no-print">
-    <a href="tel:144" class="call c144"><b>144</b> Ambulance</a>
-    <a href="tel:${esc((info.resp_tel || '').replace(/\s/g, ''))}" class="call c-resp" id="call-resp" ${info.resp_tel ? '' : 'hidden'}>
-      <b id="call-resp-nom">${esc(info.responsable || '')}</b><span id="call-resp-role">${esc([info.resp_role, info.resp_tel].filter(Boolean).join(' · '))}</span>
-    </a>
-  </div>
 
-  <article class="page">
+  <!-- Page 1 : plan de secours -->
+  <article class="page cf-page cf-secours">
+    <header class="cf-head">
+      <div class="cf-head-txt">
+        <div class="cf-titre">Chantier forestier</div>
+        ${placeRow('lieu_h', 'Commune / lieu-dit', heli, 'ex. Le Mont-sur-Lausanne, Bois de la Chenaille')}
+      </div>
+      <img src="img/logo-triage.jpg" alt="Triage forestier du Vallon" class="f-logo f-logo-small">
+    </header>
+    <section class="cf-coords">
+      <div class="cf-box cf-h">
+        <div class="cf-sym">${symbolSvg('heli', 46)}</div>
+        <div class="cf-box-c">
+          <div class="cf-box-t">COORDONNÉES H</div>
+          ${coordsGrand(heli)}
+        </div>
+      </div>
+      <div class="cf-box cf-t">
+        <div class="cf-sym">${symbolSvg('point_t', 46)}</div>
+        <div class="cf-box-c">
+          <div class="cf-box-t">COORDONNÉES T</div>
+          ${coordsGrand(T)}
+          ${placeRow('localite_t', 'Lieu / adresse', T, 'Adresse vérifiée sur place, ex. Parking du Chalet-à-Gobet')}
+        </div>
+      </div>
+    </section>
+    <section class="cf-nums">
+      <div class="cf-num-list">${NUMS_SECOURS.map(([n, l, ico]) => `<div class="cf-num">${ico}<b>${n}</b><span>${l}</span></div>`).join('')}</div>
+      <div class="cf-contacts">
+        <div class="f-row"><span>Hôpital le plus proche</span><div class="f-auto"><textarea data-key="hopital" rows="1" placeholder="Nom – téléphone">${esc(info.hopital || '')}</textarea></div></div>
+        <div class="f-row"><span>Médecin</span><div class="f-auto"><textarea data-key="medecin" rows="1" placeholder="Nom – téléphone">${esc(info.medecin || '')}</textarea></div></div>
+      </div>
+      <div class="f-qr" id="f-qr" hidden><div id="f-qr-img"></div><span>Scannez : votre<br>position sur ce plan</span></div>
+    </section>
+    <section class="cf-mapsec">
+      <div class="f-mapwrap">
+        <div id="fiche-map"></div>
+        <div class="cf-label">${deuxPlans ? 'Plan de secours' : 'Plan de coupe et de secours'}</div>
+        ${NORD}
+        <div class="f-inset" id="f-inset" hidden>
+          <div id="fiche-inset-map"></div>
+          <button type="button" class="f-inset-reset no-print" id="f-inset-reset" title="Remettre à sa place" aria-label="Remettre le cartouche à sa place">↺</button>
+          <button type="button" class="f-inset-side no-print" id="f-inset-side" title="Texte à côté / en dessous" aria-label="Mettre le texte à côté ou en dessous">⇆</button>
+          <div class="f-inset-handle no-print" id="f-inset-handle" title="Agrandir / réduire" aria-label="Agrandir ou réduire le cartouche"></div>
+          <div class="f-inset-cap" id="f-inset-cap"></div>
+        </div>
+        <button type="button" class="f-recadrer no-print" id="f-recadrer" ${chantier.ficheView ? '' : 'hidden'}>↺ Cadrage automatique</button>
+      </div>
+      <div class="cf-under">
+        <div class="f-legend">${legende(kindsSec, deuxPlans ? '' : zones.map((z) => `<span><i class="lg-zone" style="border-color:${z.color};background:${z.color}33"></i>${esc(z.text)}</span>`).join(''))}</div>
+        <span id="f-ratio">Plan de secours</span>
+      </div>
+    </section>
+    <footer class="cf-foot"><span>Vérifier l'accès et le réseau sur place avant le début des travaux.</span><span>Établi le ${etabli} · Page 1/${nbPages}</span></footer>
+  </article>
+
+  <!-- Page 2 : plan d'organisation du chantier -->
+  <article class="page cf-page cf-org" ${deuxPlans ? '' : 'hidden'}>
+    <header class="cf-head">
+      <div class="cf-head-txt">
+        <div class="cf-titre">Plan d'organisation du chantier</div>
+        <div class="cf-sous" data-mirror="name">${esc(info.name || '')}</div>
+      </div>
+      <img src="img/logo-triage.jpg" alt="" class="f-logo f-logo-small">
+    </header>
+    <section class="cf-info">
+      <div class="cf-info-col">
+        ${champ('proprietaire', 'Propriétaire', 'ex. Commune de …')}
+        ${champ('entreprise', 'Entreprise', 'ex. Entreprise forestière …')}
+        ${champ('communication', 'Communication', 'ex. radio canal 3, téléphone')}
+        ${champ('volume', 'Volume de bois prévu', 'm³')}
+      </div>
+      <div class="cf-info-col">
+        ${champ('triage', 'Triage forestier', 'ex. Triage de …')}
+        <div class="cf-field"><span>Responsable</span><div class="cf-val" id="resp-org">${esc(info.responsable || '')}</div></div>
+        <div class="cf-field"><span>Période de coupe</span><div class="cf-period"><input type="date" data-key="date" value="${esc(info.date || '')}"><span>–</span><input type="date" data-key="date_fin" value="${esc(info.date_fin || '')}"></div></div>
+        ${champ('no_chantier', 'N° de chantier')}
+      </div>
+    </section>
+    <section class="cf-orgmap">
+      <div class="f-mapwrap">
+        <div id="org-map"></div>
+        <div class="cf-label">Plan d'organisation du chantier</div>
+        ${NORD}
+        <button type="button" class="f-recadrer no-print" id="org-recadrer" ${chantier.ficheViewOrg ? '' : 'hidden'}>↺ Cadrage automatique</button>
+      </div>
+      <aside class="cf-legend-col">
+        <b>Légende</b>
+        <div class="f-legend">${legende(kindsOrg, `${zones.map((z) => `<span><i class="lg-zone" style="border-color:${z.color};background:${z.color}33"></i>${esc(z.text)}</span>`).join('')}${zonesSansNom ? `<span>${symbolSvg('zone', 18)}Zone</span>` : ''}`, { heli: 'Coordonnées H (centre du chantier)' })}</div>
+      </aside>
+    </section>
+    <footer class="cf-foot"><span id="org-ratio">Échelle ≈ 1:… (A4, impression à 100 %)</span><span>Établi le ${etabli} · Page 2/3</span></footer>
+  </article>
+
+  <!-- Page 3 : attribution du travail -->
+  <article class="page cf-page cf-attr">
     <header class="f-head">
       <div>
         <div class="f-kicker">ORGANISATION DE CHANTIER</div>
@@ -220,14 +356,14 @@ export function renderFiche(root, chantier, opt) {
         <div class="ff"><span>Dangers particuliers</span>
           <div class="f-checks">${DANGERS.map((d) => `<label><input type="checkbox" data-danger="${esc(d)}" ${coches.has(d) ? 'checked' : ''}> ${esc(d)}</label>`).join('')}</div>
         </div>
+        ${field('dangers_texte', 'Remarques', { multi: true, ph: 'ex. conduite de gaz le long du chemin, bâtiment à 15 m…' })}
       </div>
     </section>
-
     <h2 class="f-sec">Organisation en cas d'urgence</h2>
     <section class="f-cols">
     <div class="f-suva">
       <h3>Numéros d'urgence</h3>
-      <div class="f-nums">${NUMEROS.map(([n, l]) => `<div><span>${l}</span><b>${n}</b></div>`).join('')}</div>
+      <div class="f-nums">${NUMEROS_ATTR.map(([n, l]) => `<div><span>${l}</span><b>${n}</b></div>`).join('')}</div>
       <div class="f-contacts">
         <div class="f-row"><span>Médecin</span><div class="f-auto"><textarea data-key="medecin" rows="1" placeholder="Nom – téléphone">${esc(info.medecin || '')}</textarea></div></div>
         <div class="f-row"><span>Hôpital</span><div class="f-auto"><textarea data-key="hopital" rows="1" placeholder="Nom – téléphone">${esc(info.hopital || '')}</textarea></div></div>
@@ -258,49 +394,14 @@ export function renderFiche(root, chantier, opt) {
       <p class="f-small"><b>L'organisation en cas d'urgence doit être connue de tous et vérifiée chaque jour</b> (météo, visibilité, accès).</p>
     </div>
     </section>
-  </article>
-
-  <article class="page page-plan">
-    <header class="f-head f-head-small">
-      <div>
-        <div class="f-kicker">ORGANISATION DE CHANTIER · PLAN DE COUPE</div>
-        <div class="f-title-small">${esc(info.name || '')}${area ? ` <small>· parcelle ${esc(area)}</small>` : ''}</div>
-      </div>
-      <img src="img/logo-triage.jpg" alt="" class="f-logo f-logo-small">
-    </header>
-    <section class="f-plan">
-      <div class="f-mapwrap">
-        <div id="fiche-map"></div>
-        <div class="f-north" aria-label="Nord"><svg width="26" height="40" viewBox="0 0 26 40"><path d="M13 2L22 30L13 25L4 30Z" fill="#333"/><path d="M13 2L13 25L4 30Z" fill="#888"/><text x="13" y="39" font-size="10" font-weight="700" text-anchor="middle" font-family="Arial,sans-serif" fill="#111">N</text></svg></div>
-        <div class="f-ratio" id="f-ratio"></div>
-        <div class="f-inset" id="f-inset" hidden>
-          <div id="fiche-inset-map"></div>
-          <button type="button" class="f-inset-reset no-print" id="f-inset-reset" title="Remettre à sa place" aria-label="Remettre le cartouche à sa place">↺</button>
-          <button type="button" class="f-inset-side no-print" id="f-inset-side" title="Texte à côté / en dessous" aria-label="Mettre le texte à côté ou en dessous">⇆</button>
-          <div class="f-inset-handle no-print" id="f-inset-handle" title="Agrandir / réduire" aria-label="Agrandir ou réduire le cartouche"></div>
-          <div class="f-inset-cap" id="f-inset-cap"></div>
-        </div>
-        <button type="button" class="f-recadrer no-print" id="f-recadrer" ${chantier.ficheView ? '' : 'hidden'}>↺ Cadrage automatique</button>
-      </div>
-      <div class="f-plan-foot">
-      <div class="f-legend">
-        <b>Légende :</b>
-        ${chantier.parcel ? '<span><i class="lg-parcel"></i>Parcelle</span>' : ''}
-        ${kindsUsed.map((d) => `<span>${legendIcon(d)}${esc(d.label)}</span>`).join('')}
-        ${zones.map((z) => `<span><i class="lg-zone" style="border-color:${z.color};background:${z.color}33"></i>${esc(z.text)}</span>`).join('')}
-      </div>
-      <div class="f-qr" id="f-qr" hidden><div id="f-qr-img"></div><span>Scannez pour voir<br>votre position sur ce plan</span></div>
-      </div>
-    </section>
+    <footer class="cf-foot"><span></span><span>Établi le ${etabli} · Page ${nbPages}/${nbPages}</span></footer>
   </article>`;
 
+  // Responsable affiché à l'impression (page 3) et sur le plan d'organisation (page 2)
   const updateCall = () => {
-    const a = root.querySelector('#call-resp');
-    a.hidden = !info.resp_tel;
-    a.href = `tel:${(info.resp_tel || '').replace(/\s/g, '')}`;
-    root.querySelector('#call-resp-nom').textContent = info.responsable || 'Responsable';
-    root.querySelector('#call-resp-role').textContent = [info.resp_role, info.resp_tel].filter(Boolean).join(' · ');
     root.querySelector('#resp-print').textContent = [info.responsable, info.resp_role, info.resp_tel].filter(Boolean).join(' – ');
+    const ro = root.querySelector('#resp-org');
+    if (ro) ro.textContent = info.responsable || '';
   };
   root.querySelector('#resp-select').addEventListener('change', (e) => {
     if (e.target.value === 'liste') {
@@ -383,6 +484,9 @@ export function renderFiche(root, chantier, opt) {
     };
     el.addEventListener('input', () => {
       info[el.dataset.key] = el.value;
+      // même donnée sur plusieurs pages (volume, dates, nom) : les autres cases suivent
+      root.querySelectorAll(`[data-key="${el.dataset.key}"]`).forEach((o) => { if (o !== el) o.value = el.value; });
+      root.querySelectorAll(`[data-mirror="${el.dataset.key}"]`).forEach((o) => { o.textContent = el.value; });
       if (el.dataset.key === 'localite_t') updateTInset(chantier); // le cartouche suit la case « Lieu / adresse »
       grow();
       opt.onChange();
@@ -391,31 +495,44 @@ export function renderFiche(root, chantier, opt) {
   });
   root.querySelector('#fiche-close').addEventListener('click', opt.onClose);
   root.querySelector('#fiche-print').addEventListener('click', () => printFiche(root, chantier));
-
-  // Carte du plan
-  if (ficheMap) ficheMap.remove();
-  ficheMap = L.map(root.querySelector('#fiche-map'), {
-    zoomControl: false,
-    attributionControl: true,
-    dragging: true,
-    scrollWheelZoom: false,
-    doubleClickZoom: true,
-    touchZoom: true,
-    tap: false,
-    zoomSnap: 0.25,
+  root.querySelector('#fiche-plans').addEventListener('click', () => {
+    chantier.ficheDeuxPlans = !chantier.ficheDeuxPlans;
+    opt.onChange();
+    renderFiche(root, chantier, opt);
   });
-  ficheMap.attributionControl.setPrefix(false);
-  opt.makeBaseLayer().addTo(ficheMap);
-  extras.forEach((x) => x.layer.addTo(ficheMap));
-  L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(ficheMap);
-  if (chantier.parcel) {
-    L.polygon(chantier.parcel, PARCEL_STYLE_OUTLINE).addTo(ficheMap);
-    L.polygon(chantier.parcel, { ...PARCEL_STYLE, interactive: false }).addTo(ficheMap);
-  }
-  for (const s of chantier.symbols) symbolLayer(s, { interactive: false })?.addTo(ficheMap);
+
+  // PDF toujours en A4 portrait, comme l'application de base
+  root.classList.add('orient-portrait');
+
+  // Cartes des deux plans
+  const nouvelleCarte = (el) => {
+    const m = L.map(el, {
+      zoomControl: false, attributionControl: true, dragging: true,
+      // roulette de la souris : zoom fin (¼ de niveau par cran) pour régler le cadrage du plan
+      scrollWheelZoom: true, wheelPxPerZoomLevel: 240, wheelDebounceTime: 20,
+      doubleClickZoom: true, touchZoom: true, tap: false, zoomSnap: 0.1, zoomDelta: 0.25,
+    });
+    m.attributionControl.setPrefix(false);
+    opt.makeBaseLayer().addTo(m);
+    L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(m);
+    if (chantier.parcel) {
+      L.polygon(chantier.parcel, PARCEL_STYLE_OUTLINE).addTo(m);
+      L.polygon(chantier.parcel, { ...PARCEL_FICHE, interactive: false }).addTo(m);
+    }
+    return m;
+  };
+  if (ficheMap) ficheMap.remove();
+  ficheMap = null;
+  if (orgMap) orgMap.remove();
+  orgMap = null; // l’échelle ne doit plus lire une carte supprimée
   if (insetMap) insetMap.remove();
   insetMap = null;
   ficheOpt = opt;
+
+  // Plan de secours
+  ficheMap = nouvelleCarte(root.querySelector('#fiche-map'));
+  extras.forEach((x) => x.layer.addTo(ficheMap));
+  for (const s of chantier.symbols) if (surPlan1(chantier, s.kind)) symbolLayer(s, { interactive: false })?.addTo(ficheMap);
   fitFicheMap(chantier);
   ficheMap.on('zoomend', updateRatio);
   ficheMap.on('moveend zoomend resize', () => updateTInset(chantier));
@@ -433,6 +550,80 @@ export function renderFiche(root, chantier, opt) {
     root.querySelector('#f-recadrer').hidden = true;
     opt.onChange();
   });
+
+  // Plan d'organisation du chantier (sans point T) : seulement pour un chantier à 2 plans
+  if (deuxPlans) {
+    orgMap = nouvelleCarte(root.querySelector('#org-map'));
+    for (const s of chantier.symbols) {
+      if (!estOrga(s.kind)) continue;
+      if (s.kind === 'heli') {
+        // petit repère H, sans les coordonnées
+        L.marker([s.lat, s.lng], { icon: L.divIcon({ className: 'sym', html: symbolSvg('heli', 20), iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, keyboard: false }).addTo(orgMap);
+      } else symbolLayer(s, { interactive: false })?.addTo(orgMap);
+    }
+    fitOrgMap(chantier);
+    orgMap.on('zoomend', updateRatio);
+    orgMap.on('moveend', () => {
+      if (recadrageOrg || root.classList.contains('print-layout')) return;
+      const b = orgMap.getBounds();
+      chantier.ficheViewOrg = { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() };
+      root.querySelector('#org-recadrer').hidden = false;
+      opt.onChange();
+    });
+    root.querySelector('#org-recadrer').addEventListener('click', () => {
+      delete chantier.ficheViewOrg;
+      fitOrgMap(chantier, { auto: true });
+      root.querySelector('#org-recadrer').hidden = true;
+      opt.onChange();
+    });
+  }
+
+  // Cadenas : cartes verrouillées par défaut (on peut faire défiler la page sans les bouger)
+  [[ficheMap, '#fiche-map'], [orgMap, '#org-map']].filter(([m]) => m).forEach(([m, sel]) => {
+    const wrap = root.querySelector(sel).closest('.f-mapwrap');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cf-lock no-print';
+    wrap.appendChild(btn);
+    const verrouiller = (v) => {
+      ['dragging', 'scrollWheelZoom', 'touchZoom', 'doubleClickZoom', 'boxZoom', 'keyboard'].forEach((h) => m[h]?.[v ? 'disable' : 'enable']());
+      wrap.classList.toggle('carte-libre', !v);
+      btn.textContent = v ? '🔒' : '🔓 Réglage du plan';
+      btn.title = v ? 'Plan verrouillé : touchez pour régler le zoom et le cadrage' : 'Touchez pour verrouiller le plan';
+      btn.setAttribute('aria-label', btn.title);
+      btn.dataset.verrou = v ? '1' : '0';
+    };
+    verrouiller(true);
+    btn.addEventListener('click', () => verrouiller(btn.dataset.verrou !== '1'));
+  });
+}
+
+let orgMap = null;
+let recadrageOrg = false;
+
+/** Plan d'organisation : cadrage choisi à la main, sinon serré sur la parcelle et les symboles de la coupe. */
+function fitOrgMap(chantier, { auto = false } = {}) {
+  if (!orgMap) return;
+  recadrageOrg = true;
+  orgMap.invalidateSize({ animate: false, pan: false });
+  const v = chantier.ficheViewOrg;
+  if (v && !auto) {
+    orgMap.fitBounds([[v.s, v.w], [v.n, v.e]], { animate: false });
+  } else {
+    const pts = [...(chantier.parcel || [])];
+    for (const s of chantier.symbols) {
+      const d = SYMBOL_BY_KIND[s.kind];
+      if (!d || !(d.group === 'Coupe' || ['zone', 'layon', 'zone_rajeunissement', 'layon_debardage', 'roulotte'].includes(s.kind))) continue;
+      if (s.lat != null) pts.push([s.lat, s.lng]);
+      if (s.lat2 != null) pts.push([s.lat2, s.lng2]);
+      if (s.pts) pts.push(...s.pts);
+    }
+    if (pts.length > 1) orgMap.fitBounds(L.latLngBounds(pts).pad(0.06), { maxZoom: 19, animate: false });
+    else if (pts.length === 1) orgMap.setView(pts[0], 18, { animate: false });
+    else orgMap.setView([46.6, 6.6], 9, { animate: false });
+  }
+  recadrageOrg = false;
+  updateRatio();
 }
 
 let recadrageAuto = false;
@@ -452,13 +643,24 @@ function fitFicheMap(chantier, { auto = false } = {}) {
     updateTInset(chantier);
     return;
   }
+  // Plan de secours : parcelle + H + T (un point T éloigné est montré dans le cartouche)
   const loin = tLoin(chantier);
   const pts = [...(chantier.parcel || [])];
   for (const s of chantier.symbols) {
-    if (loin && (s === loin.T || s.kind === 'acces_t')) continue; // point T éloigné : montré dans un cartouche
-    if (s.lat != null) pts.push([s.lat, s.lng]);
-    if (s.lat2 != null) pts.push([s.lat2, s.lng2]);
-    if (s.pts) pts.push(...s.pts);
+    if (s.kind === 'heli' || (s.kind === 'point_t' && !loin)) pts.push([s.lat, s.lng]);
+    // plan unique (coupe + secours) : la coupe doit aussi être dans le cadre
+    if (!chantier.ficheDeuxPlans && (SYMBOL_BY_KIND[s.kind]?.group === 'Coupe' || ['zone', 'layon'].includes(s.kind))) {
+      if (s.lat != null) pts.push([s.lat, s.lng]);
+      if (s.lat2 != null) pts.push([s.lat2, s.lng2]);
+      if (s.pts) pts.push(...s.pts);
+    }
+  }
+  if (!pts.length) {
+    for (const s of chantier.symbols) {
+      if (!estSecours(s.kind)) continue;
+      if (s.lat != null) pts.push([s.lat, s.lng]);
+      if (s.pts) pts.push(...s.pts);
+    }
   }
   if (pts.length > 1) ficheMap.fitBounds(L.latLngBounds(pts).pad(0.08), { maxZoom: 18, animate: false });
   else if (pts.length === 1) ficheMap.setView(pts[0], 17, { animate: false });
@@ -641,7 +843,7 @@ function updateTInset(chantier) {
       doubleClickZoom: false, touchZoom: false, boxZoom: false, keyboard: false, tap: false,
     });
     ficheOpt.makeBaseLayer().addTo(insetMap);
-    if (chantier.parcel) L.polygon(chantier.parcel, { ...PARCEL_STYLE, interactive: false }).addTo(insetMap);
+    if (chantier.parcel) L.polygon(chantier.parcel, { ...PARCEL_FICHE, interactive: false }).addTo(insetMap);
   }
   if (insetMap._acces) insetMap._acces.remove();
   insetMap._acces = acces ? symbolLayer(acces, { interactive: false })?.addTo(insetMap) : null;
@@ -657,18 +859,44 @@ function updateTInset(chantier) {
 
 /** Passe en mise en page A4, recadre la carte, attend les fonds de carte puis imprime. */
 export function printFiche(root, chantier) {
+  // Format de page selon l'orientation choisie (règle ajoutée après la feuille de style : elle l'emporte)
+  let st = document.getElementById('page-orient');
+  if (!st) {
+    st = document.createElement('style');
+    st.id = 'page-orient';
+    document.head.appendChild(st);
+  }
+  st.textContent = '@media print { @page { size: A4 portrait; margin: 8mm; } }';
   root.classList.add('print-layout');
-  root.querySelectorAll('input[type=date]').forEach((d) => d.classList.toggle('is-empty', !d.value));
+  root.querySelectorAll('input[type=date]').forEach((d) => {
+    d.classList.toggle('is-empty', !d.value);
+    // à l'impression : la date en texte simple jj.mm.aaaa (sans icône calendrier ni cadre)
+    let t = d.nextElementSibling;
+    if (!t?.classList.contains('date-print')) {
+      t = document.createElement('span');
+      t.className = 'date-print';
+      d.after(t);
+    }
+    t.textContent = d.value ? d.value.split('-').reverse().join('.') : '';
+  });
   root.querySelectorAll('textarea').forEach((t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; });
   fitFicheMap(chantier);
+  fitOrgMap(chantier);
   let done = false;
   const go = () => {
     if (done) return;
     done = true;
     window.print();
   };
-  ficheMap?.eachLayer((l) => l.once?.('load', () => setTimeout(go, 300)));
-  setTimeout(go, 2500);
+  // attendre les fonds de carte des deux plans (au plus 3 s)
+  const t0 = Date.now();
+  const attendre = () => {
+    let charge = false;
+    [ficheMap, orgMap].forEach((m) => m?.eachLayer((l) => { if (l.isLoading?.()) charge = true; }));
+    if (!charge || Date.now() - t0 > 3000) setTimeout(go, 300);
+    else setTimeout(attendre, 200);
+  };
+  setTimeout(attendre, 300);
 }
 
 window.addEventListener('afterprint', () => {
@@ -676,18 +904,23 @@ window.addEventListener('afterprint', () => {
   if (!root) return;
   root.classList.remove('print-layout');
   if (ficheMap && dernierChantier) fitFicheMap(dernierChantier); // revient au cadrage enregistré (sans l'écraser)
+  if (orgMap && dernierChantier) fitOrgMap(dernierChantier);
 });
 
-/** Échelle approximative du plan (1 : N) d'après le zoom et la taille à l'écran / sur papier. */
-function updateRatio() {
-  const el = document.getElementById('f-ratio');
-  if (!el || !ficheMap) return;
-  const lat = ficheMap.getCenter().lat;
-  const mPerPx = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (256 * 2 ** ficheMap.getZoom());
+/** Échelle approximative d'un plan (1 : N) d'après le zoom et la taille à l'écran / sur papier. */
+function echelle(map) {
+  const lat = map.getCenter().lat;
+  const mPerPx = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (256 * 2 ** map.getZoom());
   const ratio = mPerPx / (0.0254 / 96);
   const nice = [250, 500, 700, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 7500, 10000, 15000, 20000, 25000, 50000, 100000];
   const r = nice.reduce((best, x) => (Math.abs(Math.log(x / ratio)) < Math.abs(Math.log(best / ratio)) ? x : best), nice[0]);
-  el.textContent = `Échelle ≈ 1 : ${r.toLocaleString('fr-CH')}`;
+  return r.toLocaleString('fr-CH');
+}
+function updateRatio() {
+  const sec = document.getElementById('f-ratio');
+  if (sec && ficheMap) sec.textContent = `${dernierChantier?.ficheDeuxPlans ? 'Plan de secours' : 'Plan de coupe et de secours'} · échelle ≈ 1:${echelle(ficheMap)}`;
+  const org = document.getElementById('org-ratio');
+  if (org && orgMap) org.textContent = `Échelle ≈ 1:${echelle(orgMap)} (A4, impression à 100 %)`;
 }
 
 export function closeFicheMap() {
@@ -696,6 +929,8 @@ export function closeFicheMap() {
   insetMap = null;
   if (ficheMap) ficheMap.remove();
   ficheMap = null;
+  if (orgMap) orgMap.remove();
+  orgMap = null;
 }
 
 export { SYMBOL_BY_KIND };
