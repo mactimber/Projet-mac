@@ -9,9 +9,11 @@ import { wgs84ToLV95, formatLV95 } from './swiss.js';
 import { planLink, qrSvg } from './share.js';
 
 /** Contacts par défaut – version vaudoise. */
-export const DEFAUT_MEDECIN = 'Médecin de garde VD – 0848 133 133';
-const ANCIEN_MEDECIN = null;
-export const DEFAUT_HOPITAL = 'CHUV, Lausanne – 021 314 11 11';
+export const DEFAUT_MEDECIN = 'Dr P. Candelier – 027 458 31 81';
+export const DEFAUT_HOPITAL = 'Hôpital de Sion – 027 603 40 00';
+// anciennes valeurs par défaut de cette version : remplacées par celles du triage (une valeur écrite à la main est gardée)
+const ANCIENS_MEDECINS = ['Médecin de garde VD – 0848 133 133', 'Dr Philippe Candelier, Chalais – 027 458 31 81'];
+const ANCIEN_HOPITAL = 'CHUV, Lausanne – 021 314 11 11';
 
 /**
  * Responsables (nom, fonction, téléphone) : enregistrés seulement sur cet appareil,
@@ -45,7 +47,6 @@ const NUMS_SECOURS = [
   ['144', 'Ambulance', PICTO('<path d="M10 5h4v5h5v4h-5v5h-4v-5H5v-4h5z" fill="#fff"/>', '#e31e24')],
   ['117', 'Police', PICTO('<path d="M12 4.5l6 2.2v4.6c0 4-2.6 6.6-6 7.9-3.4-1.3-6-3.9-6-7.9V6.7z" fill="#fff"/>', '#1e4fa3')],
   ['118', 'Pompiers', PICTO('<path d="M12 4c1 3.2 4.6 5 4.6 9a4.6 4.6 0 0 1-9.2 0c0-2 1-3.3 2-4.4.2 1.4.9 2.3 1.8 2.6-.6-2.4.1-5 .8-7.2z" fill="#fff"/>', '#e85d04')],
-  ['1414', 'Rega', PICTO('<path d="M5 8.5h11v1.4H5zM10 9.9h1.4v2.2H10zM7.5 13.5c0-1.4 1.4-2 3.3-2s3.7.5 3.7 2-1.6 2.3-3.5 2.3-3.5-.8-3.5-2.3zM14.4 13h4.6v1.2h-4.6zM18.4 11.5h1.2v4h-1.2zM8 16.8h6.5v1H8z" fill="#fff"/>', '#b71c1c')],
   ['145', 'Tox Info', PICTO('<path d="M10 4.5h4v2.5l2 2.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 18V9.5l2-2.5z" fill="#fff"/><path d="M10.5 12.5h3M12 11v3" stroke="#2e7d32" stroke-width="1.6"/>', '#2e7d32')],
   ['112', 'Urgence', PICTO('<path d="M8.6 5.5l2 3-1.4 1.4a8 8 0 0 0 4.4 4.4l1.4-1.4 3 2-1.2 2.4c-5.2.4-10.7-5.1-10.3-10.3z" fill="#fff"/>', '#444')],
 ];
@@ -134,8 +135,8 @@ function startDictee(btn, textarea) {
 export function renderFiche(root, chantier, opt) {
   const info = chantier.info;
   // Valeurs habituelles du triage (modifiables sur la fiche ; une case vidée reste vide)
-  if (info.medecin === undefined || info.medecin === ANCIEN_MEDECIN) info.medecin = DEFAUT_MEDECIN;
-  if (info.hopital === undefined) info.hopital = DEFAUT_HOPITAL;
+  if (info.medecin === undefined || ANCIENS_MEDECINS.includes(info.medecin)) info.medecin = DEFAUT_MEDECIN;
+  if (info.hopital === undefined || info.hopital === ANCIEN_HOPITAL) info.hopital = DEFAUT_HOPITAL;
   const RESPONSABLES = getResponsables();
   if (info.responsable === undefined && info.resp_tel === undefined && RESPONSABLES[0]) {
     Object.assign(info, { responsable: RESPONSABLES[0].nom, resp_role: RESPONSABLES[0].role, resp_tel: RESPONSABLES[0].tel });
@@ -230,7 +231,7 @@ export function renderFiche(root, chantier, opt) {
       <div class="cf-num-list">${NUMS_SECOURS.map(([n, l, ico]) => `<div class="cf-num">${ico}<b>${n}</b><span>${l}</span></div>`).join('')}</div>
       <div class="cf-contacts">
         <div class="f-row"><span>Hôpital le plus proche</span><div class="f-auto"><textarea data-key="hopital" rows="1" placeholder="Nom – téléphone">${esc(info.hopital || '')}</textarea></div></div>
-        <div class="f-row"><span>Médecin de garde</span><div class="f-auto"><textarea data-key="medecin" rows="1" placeholder="Nom – téléphone">${esc(info.medecin || '')}</textarea></div></div>
+        <div class="f-row"><span>Médecin</span><div class="f-auto"><textarea data-key="medecin" rows="1" placeholder="Nom – téléphone">${esc(info.medecin || '')}</textarea></div></div>
       </div>
       <div class="f-qr" id="f-qr" hidden><div id="f-qr-img"></div><span>Scannez : votre<br>position sur ce plan</span></div>
     </section>

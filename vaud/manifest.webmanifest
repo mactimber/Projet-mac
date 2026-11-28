@@ -1,7 +1,7 @@
 {
   "name": "Organisation de chantier VD",
   "short_name": "Coupe VD",
-  "description": "Organisation de chantier forestier, version vaudoise : plan de coupe et fiche de secours (CHUV, Rega, zones S vaudoises).",
+  "description": "Organisation de chantier forestier, version vaudoise : plan de coupe et fiche de secours (zones S vaudoises).",
   "lang": "fr-CH",
   "id": "./",
   "start_url": "./",
