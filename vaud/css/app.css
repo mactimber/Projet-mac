@@ -803,3 +803,10 @@ body.viewer #map { bottom: 0; }
 .sp-size span { flex: 1; font-weight: 700; }
 .sp-size button { min-height: 0; width: 38px; height: 34px; padding: 0; font-size: 20px; font-weight: 700; }
 .sp-size b { min-width: 3.6em; text-align: center; }
+
+/* Choix 1 plan (2 pages) / 2 plans (3 pages) */
+.plans-choix { min-height: 0; padding: 6px 10px; border-radius: 10px; border: 1.5px solid rgba(255,255,255,.7); background: transparent; color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.plans-choix.on { background: #fff; color: var(--green); }
+@media (max-width: 480px) { .plans-choix { padding: 6px 7px; font-size: 12px; } .fiche-bar { flex-wrap: wrap; } }
+/* page « plan d'organisation » absente en mode 1 plan (écran et impression) */
+.cf-page.cf-org[hidden], .print-layout .page.cf-page.cf-org[hidden] { display: none !important; }

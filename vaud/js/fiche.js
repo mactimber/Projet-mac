@@ -56,6 +56,10 @@ function estSecours(kind) {
   const d = SYMBOL_BY_KIND[kind];
   return !!d && (d.group === 'Secours' || d.group === 'Signalisation' || kind === 'electrique' || kind === 'circulation');
 }
+/** Symboles du plan de la page 1 : secours seulement (2 plans) ou tout (1 plan). */
+function surPlan1(chantier, kind) {
+  return chantier.ficheDeuxPlans ? estSecours(kind) : estSecours(kind) || estOrga(kind);
+}
 /** Plan d'organisation : groupes Coupe, Zones et lignes, Logistique, Câble-grue, Nature ; textes, petit repère H, place hélicoptère et sentinelles. */
 function estOrga(kind) {
   const d = SYMBOL_BY_KIND[kind];
@@ -175,7 +179,10 @@ export function renderFiche(root, chantier, opt) {
   const extras = opt.extraLayers ? opt.extraLayers() : [];
 
   // Symboles affichés sur chaque plan (selon le groupe de symbols.js)
-  const kindsSec = SYMBOLS.filter((d) => estSecours(d.kind) && chantier.symbols.some((s) => s.kind === d.kind) && d.kind !== 'texte');
+  // 1 plan (2 pages, par défaut) ou 2 plans séparés (3 pages) pour un chantier compliqué
+  const deuxPlans = !!chantier.ficheDeuxPlans;
+  const nbPages = deuxPlans ? 3 : 2;
+  const kindsSec = SYMBOLS.filter((d) => surPlan1(chantier, d.kind) && chantier.symbols.some((s) => s.kind === d.kind) && !['texte', 'zone'].includes(d.kind));
   const kindsOrg = SYMBOLS.filter((d) => estOrga(d.kind) && chantier.symbols.some((s) => s.kind === d.kind) && !['texte', 'zone'].includes(d.kind));
   const zonesSansNom = chantier.symbols.some((s) => s.kind === 'zone' && !s.text);
   const legende = (list, extra = '', libelles = {}) => `${chantier.parcel ? '<span><i class="lg-parcel"></i>Périmètre de coupe</span>' : ''}
@@ -193,6 +200,7 @@ export function renderFiche(root, chantier, opt) {
   <div class="fiche-bar no-print">
     <button type="button" id="fiche-close">← Carte</button>
     <span class="spacer"></span>
+    <button type="button" id="fiche-plans" class="plans-choix ${deuxPlans ? 'on' : ''}" aria-pressed="${deuxPlans}" title="Chantier compliqué : plan de secours et plan d'organisation séparés">${deuxPlans ? '▣ 2 plans · 3 pages' : '▢ 1 plan · 2 pages'}</button>
     <div class="orient-choix" role="group" aria-label="Orientation du PDF">
       <button type="button" data-orient="paysage" title="A4 paysage">▭ Paysage</button>
       <button type="button" data-orient="portrait" title="A4 portrait">▯ Portrait</button>
@@ -238,7 +246,7 @@ export function renderFiche(root, chantier, opt) {
     <section class="cf-mapsec">
       <div class="f-mapwrap">
         <div id="fiche-map"></div>
-        <div class="cf-label">Plan de secours</div>
+        <div class="cf-label">${deuxPlans ? 'Plan de secours' : 'Plan de coupe et de secours'}</div>
         ${NORD}
         <div class="f-inset" id="f-inset" hidden>
           <div id="fiche-inset-map"></div>
@@ -250,15 +258,15 @@ export function renderFiche(root, chantier, opt) {
         <button type="button" class="f-recadrer no-print" id="f-recadrer" ${chantier.ficheView ? '' : 'hidden'}>↺ Cadrage automatique</button>
       </div>
       <div class="cf-under">
-        <div class="f-legend">${legende(kindsSec)}</div>
+        <div class="f-legend">${legende(kindsSec, deuxPlans ? '' : zones.map((z) => `<span><i class="lg-zone" style="border-color:${z.color};background:${z.color}33"></i>${esc(z.text)}</span>`).join(''))}</div>
         <span id="f-ratio">Plan de secours</span>
       </div>
     </section>
-    <footer class="cf-foot"><span>Vérifier l'accès et le réseau sur place avant le début des travaux.</span><span>Établi le ${etabli} · Page 1/3</span></footer>
+    <footer class="cf-foot"><span>Vérifier l'accès et le réseau sur place avant le début des travaux.</span><span>Établi le ${etabli} · Page 1/${nbPages}</span></footer>
   </article>
 
   <!-- Page 2 : plan d'organisation du chantier -->
-  <article class="page cf-page cf-org">
+  <article class="page cf-page cf-org" ${deuxPlans ? '' : 'hidden'}>
     <header class="cf-head">
       <div class="cf-head-txt">
         <div class="cf-titre">Plan d'organisation du chantier</div>
@@ -340,13 +348,14 @@ export function renderFiche(root, chantier, opt) {
         ${field('dangers_texte', 'Remarques', { multi: true, ph: 'ex. conduite de gaz le long du chemin, bâtiment à 15 m…' })}
       </div>
     </section>
-    <footer class="cf-foot"><span></span><span>Établi le ${etabli} · Page 3/3</span></footer>
+    <footer class="cf-foot"><span></span><span>Établi le ${etabli} · Page ${nbPages}/${nbPages}</span></footer>
   </article>`;
 
   // Responsable affiché à l'impression (page 3) et sur le plan d'organisation (page 2)
   const updateCall = () => {
     root.querySelector('#resp-print').textContent = [info.responsable, info.resp_role, info.resp_tel].filter(Boolean).join(' – ');
-    root.querySelector('#resp-org').textContent = info.responsable || '';
+    const ro = root.querySelector('#resp-org');
+    if (ro) ro.textContent = info.responsable || '';
   };
   root.querySelector('#resp-select').addEventListener('change', (e) => {
     if (e.target.value === 'liste') {
@@ -440,6 +449,11 @@ export function renderFiche(root, chantier, opt) {
   });
   root.querySelector('#fiche-close').addEventListener('click', opt.onClose);
   root.querySelector('#fiche-print').addEventListener('click', () => printFiche(root, chantier));
+  root.querySelector('#fiche-plans').addEventListener('click', () => {
+    chantier.ficheDeuxPlans = !chantier.ficheDeuxPlans;
+    opt.onChange();
+    renderFiche(root, chantier, opt);
+  });
 
   // Orientation du PDF (paysage par défaut), enregistrée avec le chantier
   const appliquerOrient = () => {
@@ -484,7 +498,7 @@ export function renderFiche(root, chantier, opt) {
   // Plan de secours
   ficheMap = nouvelleCarte(root.querySelector('#fiche-map'));
   extras.forEach((x) => x.layer.addTo(ficheMap));
-  for (const s of chantier.symbols) if (estSecours(s.kind)) symbolLayer(s, { interactive: false })?.addTo(ficheMap);
+  for (const s of chantier.symbols) if (surPlan1(chantier, s.kind)) symbolLayer(s, { interactive: false })?.addTo(ficheMap);
   fitFicheMap(chantier);
   ficheMap.on('zoomend', updateRatio);
   ficheMap.on('moveend zoomend resize', () => updateTInset(chantier));
@@ -503,33 +517,35 @@ export function renderFiche(root, chantier, opt) {
     opt.onChange();
   });
 
-  // Plan d'organisation du chantier (sans point T)
-  orgMap = nouvelleCarte(root.querySelector('#org-map'));
-  for (const s of chantier.symbols) {
-    if (!estOrga(s.kind)) continue;
-    if (s.kind === 'heli') {
-      // petit repère H, sans les coordonnées
-      L.marker([s.lat, s.lng], { icon: L.divIcon({ className: 'sym', html: symbolSvg('heli', 20), iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, keyboard: false }).addTo(orgMap);
-    } else symbolLayer(s, { interactive: false })?.addTo(orgMap);
+  // Plan d'organisation du chantier (sans point T) : seulement pour un chantier à 2 plans
+  if (deuxPlans) {
+    orgMap = nouvelleCarte(root.querySelector('#org-map'));
+    for (const s of chantier.symbols) {
+      if (!estOrga(s.kind)) continue;
+      if (s.kind === 'heli') {
+        // petit repère H, sans les coordonnées
+        L.marker([s.lat, s.lng], { icon: L.divIcon({ className: 'sym', html: symbolSvg('heli', 20), iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, keyboard: false }).addTo(orgMap);
+      } else symbolLayer(s, { interactive: false })?.addTo(orgMap);
+    }
+    fitOrgMap(chantier);
+    orgMap.on('zoomend', updateRatio);
+    orgMap.on('moveend', () => {
+      if (recadrageOrg || root.classList.contains('print-layout')) return;
+      const b = orgMap.getBounds();
+      chantier.ficheViewOrg = { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() };
+      root.querySelector('#org-recadrer').hidden = false;
+      opt.onChange();
+    });
+    root.querySelector('#org-recadrer').addEventListener('click', () => {
+      delete chantier.ficheViewOrg;
+      fitOrgMap(chantier, { auto: true });
+      root.querySelector('#org-recadrer').hidden = true;
+      opt.onChange();
+    });
   }
-  fitOrgMap(chantier);
-  orgMap.on('zoomend', updateRatio);
-  orgMap.on('moveend', () => {
-    if (recadrageOrg || root.classList.contains('print-layout')) return;
-    const b = orgMap.getBounds();
-    chantier.ficheViewOrg = { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() };
-    root.querySelector('#org-recadrer').hidden = false;
-    opt.onChange();
-  });
-  root.querySelector('#org-recadrer').addEventListener('click', () => {
-    delete chantier.ficheViewOrg;
-    fitOrgMap(chantier, { auto: true });
-    root.querySelector('#org-recadrer').hidden = true;
-    opt.onChange();
-  });
 
   // Cadenas : cartes verrouillées par défaut (on peut faire défiler la page sans les bouger)
-  [[ficheMap, '#fiche-map'], [orgMap, '#org-map']].forEach(([m, sel]) => {
+  [[ficheMap, '#fiche-map'], [orgMap, '#org-map']].filter(([m]) => m).forEach(([m, sel]) => {
     const wrap = root.querySelector(sel).closest('.f-mapwrap');
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -598,6 +614,12 @@ function fitFicheMap(chantier, { auto = false } = {}) {
   const pts = [...(chantier.parcel || [])];
   for (const s of chantier.symbols) {
     if (s.kind === 'heli' || (s.kind === 'point_t' && !loin)) pts.push([s.lat, s.lng]);
+    // plan unique (coupe + secours) : la coupe doit aussi être dans le cadre
+    if (!chantier.ficheDeuxPlans && (SYMBOL_BY_KIND[s.kind]?.group === 'Coupe' || ['zone', 'layon'].includes(s.kind))) {
+      if (s.lat != null) pts.push([s.lat, s.lng]);
+      if (s.lat2 != null) pts.push([s.lat2, s.lng2]);
+      if (s.pts) pts.push(...s.pts);
+    }
   }
   if (!pts.length) {
     for (const s of chantier.symbols) {
@@ -862,7 +884,7 @@ function echelle(map) {
 }
 function updateRatio() {
   const sec = document.getElementById('f-ratio');
-  if (sec && ficheMap) sec.textContent = `Plan de secours · échelle ≈ 1:${echelle(ficheMap)}`;
+  if (sec && ficheMap) sec.textContent = `${dernierChantier?.ficheDeuxPlans ? 'Plan de secours' : 'Plan de coupe et de secours'} · échelle ≈ 1:${echelle(ficheMap)}`;
   const org = document.getElementById('org-ratio');
   if (org && orgMap) org.textContent = `Échelle ≈ 1:${echelle(orgMap)} (A4, impression à 100 %)`;
 }
