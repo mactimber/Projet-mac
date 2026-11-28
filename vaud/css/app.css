@@ -555,7 +555,7 @@ body.viewer #map { bottom: 0; }
 .print-layout .cf-foot { flex: none; margin-top: 1.5mm; }
 .print-layout .cf-label { font-size: 12px; }
 @media print {
-  @page { size: A4 landscape; margin: 8mm; }
+  @page { size: A4 portrait; margin: 8mm; }
   .cf-page { break-inside: avoid; }
 }
 /* Impression : plus de place pour la carte du plan de secours */
@@ -810,3 +810,13 @@ body.viewer #map { bottom: 0; }
 @media (max-width: 480px) { .plans-choix { padding: 6px 7px; font-size: 12px; } .fiche-bar { flex-wrap: wrap; } }
 /* page « plan d'organisation » absente en mode 1 plan (écran et impression) */
 .cf-page.cf-org[hidden], .print-layout .page.cf-page.cf-org[hidden] { display: none !important; }
+
+/* Impression : la page « Attribution du travail » remplit toute la feuille (cases d'écriture étirées) */
+.print-layout .page.cf-attr { display: flex; flex-direction: column; height: auto; min-height: 182mm; }
+.print-layout.orient-portrait .page.cf-attr { min-height: 268mm; }
+.print-layout .cf-attr .f-work { flex: 1 1 auto; align-items: stretch; }
+.print-layout .cf-attr .f-col { display: flex; flex-direction: column; }
+.print-layout .cf-attr .ff-multi { flex: 1 1 auto; display: flex; flex-direction: column; }
+.print-layout .cf-attr .ff-multi textarea { flex: 1 1 auto; }
+.print-layout .cf-attr .ff-multi textarea[data-key="formateur"], .print-layout .cf-attr .ff-multi textarea[data-key="apprentis"] { flex-grow: .4; }
+.print-layout .cf-attr .cf-foot { margin-top: 2mm; }

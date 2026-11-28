@@ -457,7 +457,7 @@ export function renderFiche(root, chantier, opt) {
 
   // Orientation du PDF (paysage par défaut), enregistrée avec le chantier
   const appliquerOrient = () => {
-    const portrait = chantier.ficheOrient === 'portrait';
+    const portrait = chantier.ficheOrient !== 'paysage'; // portrait par défaut, comme l'application de base
     root.classList.toggle('orient-portrait', portrait);
     root.querySelectorAll('[data-orient]').forEach((b) => b.classList.toggle('on', b.dataset.orient === (portrait ? 'portrait' : 'paysage')));
   };
@@ -832,7 +832,7 @@ export function printFiche(root, chantier) {
     st.id = 'page-orient';
     document.head.appendChild(st);
   }
-  st.textContent = `@media print { @page { size: A4 ${chantier.ficheOrient === 'portrait' ? 'portrait' : 'landscape'}; margin: 8mm; } }`;
+  st.textContent = `@media print { @page { size: A4 ${chantier.ficheOrient !== 'paysage' ? 'portrait' : 'landscape'}; margin: 8mm; } }`;
   root.classList.add('print-layout');
   root.querySelectorAll('input[type=date]').forEach((d) => {
     d.classList.toggle('is-empty', !d.value);
