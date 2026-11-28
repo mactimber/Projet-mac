@@ -1,7 +1,7 @@
 {
-  "name": "Organisation de chantier VD",
-  "short_name": "Coupe VD",
-  "description": "Organisation de chantier forestier, version vaudoise : plan de coupe et fiche de secours (zones S vaudoises).",
+  "name": "Application de test",
+  "short_name": "Test chantier",
+  "description": "Application de test : nouveautés de l’organisation de chantier forestier, essayées avant l’application de base.",
   "lang": "fr-CH",
   "id": "./",
   "start_url": "./",

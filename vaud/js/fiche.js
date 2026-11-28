@@ -318,7 +318,7 @@ export function renderFiche(root, chantier, opt) {
   <article class="page cf-page cf-attr">
     <header class="f-head">
       <div>
-        <div class="f-kicker">ORGANISATION DE CHANTIER · VAUD</div>
+        <div class="f-kicker">ORGANISATION DE CHANTIER</div>
         <input class="f-title" data-key="name" value="${esc(info.name || '')}" placeholder="Nom du chantier">
       </div>
       <img src="img/logo-triage.jpg" alt="Triage forestier du Vallon" class="f-logo">

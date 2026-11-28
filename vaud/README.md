@@ -1,15 +1,10 @@
-# Organisation de chantier · version vaudoise 🌲
+# Application de test 🧪
 
-Copie **indépendante** de l'application « Organisation de chantier » (coupes de bois),
-adaptée au canton de Vaud (module E17, brevet de contremaître) :
-
-- hôpital par défaut : **CHUV, Lausanne – 021 314 11 11** ;
-- médecin par défaut : **centrale des médecins de garde VD – 0848 133 133** ;
-- boutons d'appel **144** et **1414 (Rega)** en haut de la fiche ;
-- couche des **zones S1 / S2 / S3** lue sur le géoservice de l'État de Vaud
-  (repli sur geodienste.ch).
+Copie **indépendante** de l'application « Organisation de chantier », qui sert à **essayer les
+nouveautés** avant de les reporter dans l'application de base (utilisée par les collègues).
 
 Adresse : https://mactimber.github.io/Projet-mac/vaud/
 
-Chantiers, liste des responsables et cartes hors-ligne sont stockés séparément
-des autres applications.
+Chantiers, liste des responsables et cartes hors-ligne sont enregistrés séparément de
+l'application de base. Pour passer un chantier de l'une à l'autre : « Copie de secours »
+puis « Récupérer une copie ».
