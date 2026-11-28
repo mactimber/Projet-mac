@@ -216,10 +216,6 @@ export function renderFiche(root, chantier, opt) {
     <button type="button" id="fiche-close">← Carte</button>
     <span class="spacer"></span>
     <button type="button" id="fiche-plans" class="plans-choix ${deuxPlans ? 'on' : ''}" aria-pressed="${deuxPlans}" title="Chantier compliqué : plan de secours et plan d'organisation séparés">${deuxPlans ? '▣ 2 plans · 3 pages' : '▢ 1 plan · 2 pages'}</button>
-    <div class="orient-choix" role="group" aria-label="Orientation du PDF">
-      <button type="button" data-orient="paysage" title="A4 paysage">▭ Paysage</button>
-      <button type="button" data-orient="portrait" title="A4 portrait">▯ Portrait</button>
-    </div>
     <button type="button" id="fiche-print" class="primary">🖨 Imprimer / PDF</button>
   </div>
 
@@ -505,20 +501,8 @@ export function renderFiche(root, chantier, opt) {
     renderFiche(root, chantier, opt);
   });
 
-  // Orientation du PDF (paysage par défaut), enregistrée avec le chantier
-  const appliquerOrient = () => {
-    const portrait = chantier.ficheOrient !== 'paysage'; // portrait par défaut, comme l'application de base
-    root.classList.toggle('orient-portrait', portrait);
-    root.querySelectorAll('[data-orient]').forEach((b) => b.classList.toggle('on', b.dataset.orient === (portrait ? 'portrait' : 'paysage')));
-  };
-  appliquerOrient();
-  root.querySelectorAll('[data-orient]').forEach((b) => b.addEventListener('click', () => {
-    chantier.ficheOrient = b.dataset.orient;
-    appliquerOrient();
-    fitFicheMap(chantier);
-    fitOrgMap(chantier);
-    opt.onChange();
-  }));
+  // PDF toujours en A4 portrait, comme l'application de base
+  root.classList.add('orient-portrait');
 
   // Cartes des deux plans
   const nouvelleCarte = (el) => {
@@ -882,7 +866,7 @@ export function printFiche(root, chantier) {
     st.id = 'page-orient';
     document.head.appendChild(st);
   }
-  st.textContent = `@media print { @page { size: A4 ${chantier.ficheOrient !== 'paysage' ? 'portrait' : 'landscape'}; margin: 8mm; } }`;
+  st.textContent = '@media print { @page { size: A4 portrait; margin: 8mm; } }';
   root.classList.add('print-layout');
   root.querySelectorAll('input[type=date]').forEach((d) => {
     d.classList.toggle('is-empty', !d.value);
