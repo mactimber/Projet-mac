@@ -68,6 +68,14 @@ function estOrga(kind) {
 
 const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '’');
 
+/* Page « Attribution du travail » : partie urgence comme l'application de base (sans le 1414) */
+const NUMEROS_ATTR = [['144', 'Ambulance'], ['112', 'Urgence'], ['118', 'Pompiers'], ['117', 'Police'], ['145', 'Tox Info']];
+function coordBlock(s) {
+  const { E, N } = wgs84ToLV95(s.lat, s.lng);
+  return `<span class="c-lv95">${fmt(E)} / ${fmt(N)}</span>
+    <span class="c-wgs">${s.lat.toFixed(5)}° N, ${s.lng.toFixed(5)}° E${s.alt ? ` · alt. ${Math.round(s.alt)} m` : ''}</span>`;
+}
+
 let ficheMap = null;
 
 /* Dictée vocale (reconnaissance de la parole du navigateur, en français) */
@@ -175,6 +183,13 @@ export function renderFiche(root, chantier, opt) {
       <textarea data-key="${key}" rows="1" placeholder="${esc(ph)}">${esc(info[key] ?? (lieuAuto(key, point) || point?.text || ''))}</textarea>
       ${point?.place ? `<button type="button" class="f-refresh no-print" data-refresh="${key}" data-place="${esc(lieuAuto(key, point))}" title="Reprendre depuis la carte (lieu-dit, commune)" aria-label="Reprendre depuis la carte">↻</button>` : ''}
     </div></div>`;
+
+  const coordLine = (kind, title) => {
+    const list = sym(kind);
+    return `<div class="f-row f-coordrow"><span>${symbolSvg(kind, 20)} ${title}</span><div class="f-val">${list.length
+      ? list.map(coordBlock).join('')
+      : '<span class="missing">à placer sur la carte (étape 2)</span>'}</div></div>`;
+  };
 
   const extras = opt.extraLayers ? opt.extraLayers() : [];
 
@@ -347,6 +362,41 @@ export function renderFiche(root, chantier, opt) {
         </div>
         ${field('dangers_texte', 'Remarques', { multi: true, ph: 'ex. conduite de gaz le long du chemin, bâtiment à 15 m…' })}
       </div>
+    </section>
+    <h2 class="f-sec">Organisation en cas d'urgence</h2>
+    <section class="f-cols">
+    <div class="f-suva">
+      <h3>Numéros d'urgence</h3>
+      <div class="f-nums">${NUMEROS_ATTR.map(([n, l]) => `<div><span>${l}</span><b>${n}</b></div>`).join('')}</div>
+      <div class="f-contacts">
+        <div class="f-row"><span>Médecin</span><div class="f-auto"><textarea data-key="medecin" rows="1" placeholder="Nom – téléphone">${esc(info.medecin || '')}</textarea></div></div>
+        <div class="f-row"><span>Hôpital</span><div class="f-auto"><textarea data-key="hopital" rows="1" placeholder="Nom – téléphone">${esc(info.hopital || '')}</textarea></div></div>
+      </div>
+      <h3>Sauvetage aérien <small>(milieu du lieu d'abattage)</small></h3>
+      <div class="f-contacts">
+        ${placeRow('lieu_h', 'Lieu-dit', heli, 'ex. Alpage de Tracuit, Chalais')}
+        ${coordLine('heli', 'Coordonnées H')}
+      </div>
+      <h3>Sauvetage terrestre <small>(point T)</small></h3>
+      <div class="f-contacts">
+        ${placeRow('localite_t', 'Lieu / adresse', T, 'ex. Les Ziettes, Vercorin')}
+        ${coordLine('point_t', 'Coordonnées T')}
+      </div>
+    </div>
+
+    <div class="f-box f-alarme">
+      <h3>Annonce d'une urgence</h3>
+      <ol>
+        <li><b>Qui</b> donne l'alerte ? (nom, n° de téléphone)</li>
+        <li><b>Que</b> s'est-il passé ?</li>
+        <li><b>Quand</b> a eu lieu l'accident ?</li>
+        <li><b>Où</b> sont les blessés ? Lire les <b>coordonnées H ou T</b></li>
+        <li><b>Combien</b> de blessés ?</li>
+        <li><b>Autres dangers</b> : câbles, lignes électriques, météo, vent</li>
+      </ol>
+      <p class="f-small">Rester joignable. Ne pas raccrocher le premier. Envoyer quelqu'un au point de rencontre (T).</p>
+      <p class="f-small"><b>L'organisation en cas d'urgence doit être connue de tous et vérifiée chaque jour</b> (météo, visibilité, accès).</p>
+    </div>
     </section>
     <footer class="cf-foot"><span></span><span>Établi le ${etabli} · Page ${nbPages}/${nbPages}</span></footer>
   </article>`;

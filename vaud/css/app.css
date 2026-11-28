@@ -811,12 +811,3 @@ body.viewer #map { bottom: 0; }
 /* page « plan d'organisation » absente en mode 1 plan (écran et impression) */
 .cf-page.cf-org[hidden], .print-layout .page.cf-page.cf-org[hidden] { display: none !important; }
 
-/* Impression : la page « Attribution du travail » remplit toute la feuille (cases d'écriture étirées) */
-.print-layout .page.cf-attr { display: flex; flex-direction: column; height: auto; min-height: 182mm; }
-.print-layout.orient-portrait .page.cf-attr { min-height: 268mm; }
-.print-layout .cf-attr .f-work { flex: 1 1 auto; align-items: stretch; }
-.print-layout .cf-attr .f-col { display: flex; flex-direction: column; }
-.print-layout .cf-attr .ff-multi { flex: 1 1 auto; display: flex; flex-direction: column; }
-.print-layout .cf-attr .ff-multi textarea { flex: 1 1 auto; }
-.print-layout .cf-attr .ff-multi textarea[data-key="formateur"], .print-layout .cf-attr .ff-multi textarea[data-key="apprentis"] { flex-grow: .4; }
-.print-layout .cf-attr .cf-foot { margin-top: 2mm; }
