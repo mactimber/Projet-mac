@@ -1,6 +1,6 @@
 // Service worker : application disponible hors-ligne.
 
-const APP_CACHE = 'mt-app-v2';
+const APP_CACHE = 'mt-app-v3';
 const TILE_CACHE = 'mt-tiles-v1';
 const MAX_TILES = 6000;
 

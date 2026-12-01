@@ -216,9 +216,8 @@ let perLayer = null;
 function treeMarker(t) {
   const mk = L.circleMarker([t.lat, t.lng], {
     renderer, radius: rayon(t.d), color: t.etat ? '#000' : '#fff', weight: t.etat ? 2.2 : 1.5,
-    fillColor: couleur(t.ess), fillOpacity: 0.88,
+    fillColor: couleur(t.ess), fillOpacity: 0.88, interactive: false,
   });
-  mk.on('click', (e) => { L.DomEvent.stopPropagation(e); editTree(t.id); });
   return mk;
 }
 
@@ -234,6 +233,7 @@ function drawTrees() {
   }
   markLast();
   updateLabels();
+  if (S.sel) selectTree(S.sel);
 }
 
 function addMarker(t) {
@@ -378,8 +378,9 @@ function renderSaisie() {
   const act = S.set.essences.filter((e) => e.actif);
   if (!act.some((e) => e.id === S.ess)) S.ess = act[0]?.id || null;
   $('#ess-row').innerHTML = act.map((e) => `<button type="button" class="ess${e.principal ? '' : ' minor'}${e.id === S.ess ? ' on' : ''}" data-ess="${e.id}" style="--c:${esc(e.couleur)}">${esc(e.nom)}<small data-cnt="${e.id}"></small></button>`).join('');
-  $('#etat-row').innerHTML = Object.entries(ETATS).filter(([k]) => k).map(([k, v]) => `<button type="button" class="etat${S.etat === k ? ' on' : ''}" data-etat="${k}">${esc(v)}</button>`).join('')
-    + '<span class="tiny muted" style="align-self:center;white-space:nowrap">(prochain arbre)</span>';
+  const decs = [];
+  for (let d = Math.max(20, Math.ceil(rMin() / 10) * 10); d <= Math.min(rMax(), 100); d += 10) decs.push(d);
+  $('#dec-row').innerHTML = decs.map((d) => `<button type="button" class="dec" data-dec="${d}">${d}</button>`).join('');
   renderRoue();
   $$('[data-pos]').forEach((b) => b.classList.toggle('on', b.dataset.pos === S.pos));
   $('#crosshair').hidden = S.pos !== 'carte';
@@ -392,15 +393,14 @@ $('#ess-row').addEventListener('click', (e) => {
   S.ess = b.dataset.ess;
   $$('.ess').forEach((x) => x.classList.toggle('on', x === b));
 });
-$('#etat-row').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-etat]');
-  if (!b) return;
-  S.etat = S.etat === b.dataset.etat ? '' : b.dataset.etat;
-  $$('.etat').forEach((x) => x.classList.toggle('on', x.dataset.etat === S.etat));
+// Dizaines : saut direct du rouleau (ex. 40), puis ajustement au cm avec le pouce
+$('#dec-row').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-dec]');
+  if (b) setRoue(Number(b.dataset.dec), false);
 });
 /* Rouleau des diamètres (au cm près), à faire tourner avec le pouce ------- */
 
-const ITEM_W = 56; // largeur d'un chiffre sur le rouleau (px)
+const ITEM_W = 40; // largeur d'un chiffre sur le rouleau (px)
 const roue = $('#roue');
 const rMin = () => S.set.roueMin || 8;
 const rMax = () => S.set.roueMax || 150;
@@ -415,11 +415,19 @@ function renderRoue() {
   requestAnimationFrame(() => setRoue(S.d, false));
 }
 
+// Pendant un réglage par bouton (dizaine, −/+, clavier), le rouleau est « verrouillé » sur la valeur
+// choisie : une fin de défilement ou l'aimantation ne doit pas la changer.
+let roueLock = null;
 function setRoue(d, smooth = true) {
   d = Math.min(rMax(), Math.max(rMin(), d));
-  roue.scrollTo({ left: (d - rMin()) * ITEM_W, behavior: smooth ? 'smooth' : 'auto' });
+  const left = (d - rMin()) * ITEM_W;
+  clearTimeout(roueLock?.timer);
+  roueLock = { d, timer: setTimeout(() => { if (Math.abs(roue.scrollLeft - left) > 1) roue.scrollLeft = left; roueLock = null; }, smooth ? 350 : 120) };
+  roue.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
   showD(d);
 }
+// dès que le pouce touche le rouleau, il reprend la main
+['pointerdown', 'touchstart'].forEach((ev) => roue.addEventListener(ev, () => { clearTimeout(roueLock?.timer); roueLock = null; }, { passive: true }));
 
 function showD(d) {
   if (d === S.d && showD.done) return;
@@ -429,6 +437,7 @@ function showD(d) {
   $('#d-val').textContent = d;
   $('#d-sv').textContent = `${f2(sylves(d))} sv`;
   $$('.r-it.on', roue).forEach((x) => x.classList.remove('on'));
+  $$('.dec').forEach((x) => x.classList.toggle('on', Math.floor(d / 10) * 10 === Number(x.dataset.dec)));
   $(`.r-it[data-v="${d}"]`, roue)?.classList.add('on');
 }
 
@@ -436,6 +445,7 @@ let roueRaf = 0, lastTick = 0;
 roue.addEventListener('scroll', () => {
   cancelAnimationFrame(roueRaf);
   roueRaf = requestAnimationFrame(() => {
+    if (roueLock) return;
     const d = Math.min(rMax(), Math.max(rMin(), rMin() + Math.round(roue.scrollLeft / ITEM_W)));
     if (d !== S.d) {
       showD(d);
@@ -484,20 +494,36 @@ new ResizeObserver(() => { map.invalidateSize(); placeCrosshair(); }).observe($(
 
 function askDiametre() {
   const dlg = $('#dlg');
-  dlg.innerHTML = `<form method="dialog" class="dlg-form">
-    <header><h2>Diamètre (cm)</h2><button value="x" class="icon-close" aria-label="Fermer">×</button></header>
-    <div class="dialog-body"><input name="d" class="big-num" type="number" inputmode="numeric" min="1" max="300" step="1" required autofocus>
-    <p class="hint">${esc(essNom(S.ess))}${S.etat ? ` · ${esc(etatNom(S.etat))}` : ''}</p></div>
-    <footer><button value="x" type="button" onclick="this.closest('dialog').close()">Annuler</button><span class="spacer"></span><button class="primary" value="ok">Enregistrer l’arbre</button></footer>
-  </form>`;
+  let v = '';
+  dlg.innerHTML = `<div class="dlg-form pave">
+    <header><h2>Diamètre au clavier</h2><button type="button" class="icon-close" id="p-x" aria-label="Fermer">×</button></header>
+    <div class="dialog-body">
+      <div class="p-aff"><span id="p-v">–</span> cm <small id="p-ess"></small></div>
+      <div class="p-grid">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-k="${n}">${n}</button>`).join('')}
+        <button type="button" data-k="del" aria-label="Effacer">⌫</button><button type="button" data-k="0">0</button><button type="button" data-k="ok" class="primary" id="p-ok">✓</button></div>
+    </div>
+  </div>`;
   dlg.showModal();
-  setTimeout(() => $('input', dlg).focus(), 50);
-  $('form', dlg).addEventListener('submit', (e) => {
-    const d = Math.round(num($('input', dlg).value));
-    if (e.submitter?.value !== 'ok') return;
-    if (!d) { e.preventDefault(); return; }
-    if (d >= rMin() && d <= rMax()) setRoue(d, false);
-    addTree(d);
+  const aff = () => {
+    $('#p-v').textContent = v || '–';
+    $('#p-ess').textContent = v ? `${essNom(S.ess)} · ${f2(sylves(Number(v)))} sv` : essNom(S.ess);
+    $('#p-ok').disabled = !Number(v);
+  };
+  aff();
+  $('#p-x').onclick = () => dlg.close();
+  $('.p-grid', dlg).addEventListener('click', (e) => {
+    const k = e.target.closest('[data-k]')?.dataset.k;
+    if (!k) return;
+    if (k === 'del') v = v.slice(0, -1);
+    else if (k === 'ok') {
+      const d = Number(v);
+      if (!d) return;
+      dlg.close();
+      if (d >= rMin() && d <= rMax()) setRoue(d, false);
+      addTree(d);
+      return;
+    } else if (v.length < 3) v = (v + k).replace(/^0+/, '');
+    aff();
   });
 }
 
@@ -515,7 +541,7 @@ function addTree(d) {
   }
   const n = S.m.arbres.reduce((mx, t) => Math.max(mx, t.n), 0) + 1;
   const t = {
-    id: uid(), n, ess: S.ess, d, etat: S.etat || '', rem: '',
+    id: uid(), n, ess: S.ess, d, etat: '', rem: '',
     lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, acc: pos ? pos.acc : null, src: pos ? src : '',
     t: new Date().toISOString(),
   };
@@ -531,7 +557,6 @@ function addTree(d) {
   if (!pos) msg += ' · ⚠ sans position GPS';
   else if (pos.acc > 20) msg += ` · GPS ±${Math.round(pos.acc)} m`;
   toast(msg, { action: 'Annuler', onAction: () => undoLast(t.id), ms: 3000 });
-  if (S.etat) { S.etat = ''; $$('.etat').forEach((x) => x.classList.remove('on')); }
 }
 
 function undoLast(id) {
@@ -545,6 +570,7 @@ function undoLast(id) {
 }
 
 function removeTree(t) {
+  if (S.sel === t.id) selectTree(null);
   S.m.arbres = S.m.arbres.filter((x) => x.id !== t.id);
   const mk = markers.get(t.id);
   if (mk) { treeLayer.removeLayer(mk); markers.delete(t.id); }
@@ -616,10 +642,7 @@ function editTree(id) {
     <header><h2>Arbre N° ${t.n}</h2><button value="x" class="icon-close" aria-label="Fermer">×</button></header>
     <div class="dialog-body">
       <label>Essence<select name="ess">${S.set.essences.filter((e) => e.actif || e.id === t.ess).map((e) => `<option value="${e.id}"${e.id === t.ess ? ' selected' : ''}>${esc(e.nom)}</option>`).join('')}</select></label>
-      <div class="grid2">
-        <label>Diamètre (cm)<input name="d" type="number" inputmode="numeric" value="${t.d}" min="1" max="300"></label>
-        <label>État<select name="etat">${Object.entries(ETATS).map(([k, v]) => `<option value="${k}"${k === (t.etat || '') ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
-      </div>
+      <label>Diamètre (cm)<input name="d" type="number" inputmode="numeric" value="${t.d}" min="1" max="300"></label>
       <label>Remarque<input name="rem" value="${esc(t.rem || '')}" placeholder="ex. arbre à ne pas abattre vers la route"></label>
       <p class="hint">${f2(sylves(t.d))} sylve(s) · ${new Date(t.t).toLocaleString('fr-CH', { dateStyle: 'short', timeStyle: 'short' })}<br>
       ${lv ? `LV95 ${lv}${t.acc ? ` · GPS ±${Math.round(t.acc)} m` : t.src === 'carte' ? ' · placé sur la carte' : ''}` : '⚠ Pas de position'}</p>
@@ -631,7 +654,7 @@ function editTree(id) {
   const form = $('form', dlg);
   const apply = () => {
     const f = Object.fromEntries(new FormData(form));
-    t.ess = f.ess; t.d = Math.round(num(f.d)) || t.d; t.etat = f.etat; t.rem = f.rem.trim();
+    t.ess = f.ess; t.d = Math.round(num(f.d)) || t.d; t.rem = f.rem.trim();
   };
   form.addEventListener('submit', (e) => {
     if (e.submitter?.value !== 'ok') return;
@@ -639,13 +662,12 @@ function editTree(id) {
     saveM();
     drawTrees();
     updateStats();
+    if (S.sel === t.id) selectTree(t.id);
     if (S.view === 'resume') renderResume();
   });
   $('#t-del').onclick = () => {
-    if (!confirm(`Supprimer l’arbre N° ${t.n} ?`)) return;
     dlg.close();
-    removeTree(t);
-    if (S.view === 'resume') renderResume();
+    deleteTree(t);
   };
   $('#t-move').onclick = () => {
     apply();
@@ -660,14 +682,65 @@ function editTree(id) {
 }
 
 map.on('click', (e) => {
-  if (!moving) return;
-  const t = moving;
-  moving = null;
-  t.lat = e.latlng.lat; t.lng = e.latlng.lng; t.acc = null; t.src = 'carte';
-  saveM();
-  drawTrees();
-  toast(`N° ${t.n} déplacé`);
+  if (drawing) return;
+  if (moving) {
+    const t = moving;
+    moving = null;
+    t.lat = e.latlng.lat; t.lng = e.latlng.lng; t.acc = null; t.src = 'carte';
+    saveM();
+    drawTrees();
+    selectTree(t.id);
+    toast(`N° ${t.n} déplacé`);
+    return;
+  }
+  // arbre le plus proche du doigt (jusqu'à ~30 px autour)
+  const p = map.latLngToContainerPoint(e.latlng);
+  let best = null;
+  for (const t of S.m.arbres) {
+    if (t.lat == null) continue;
+    const q = map.latLngToContainerPoint([t.lat, t.lng]);
+    const dist = q.distanceTo(p) - rayon(t.d);
+    if (dist < 30 && (!best || dist < best.dist)) best = { t, dist };
+  }
+  selectTree(best ? best.t.id : null);
 });
+
+/* Arbre sélectionné : barre avec Supprimer / Modifier */
+let selRing = null;
+function selectTree(id) {
+  if (selRing) { map.removeLayer(selRing); selRing = null; }
+  const t = id && S.m.arbres.find((x) => x.id === id);
+  const bar = $('#sel-bar');
+  if (!t) { bar.hidden = true; S.sel = null; return; }
+  S.sel = t.id;
+  if (t.lat != null) {
+    selRing = L.circleMarker([t.lat, t.lng], { renderer, radius: rayon(t.d) + 7, color: '#1976d2', weight: 4, fill: false, interactive: false }).addTo(map);
+  }
+  bar.innerHTML = `<span class="dot" style="background:${esc(couleur(t.ess))}"></span>
+    <span class="sel-txt"><b>N° ${t.n}</b> · ${esc(essNom(t.ess))} <b>${t.d} cm</b> · ${f2(sylves(t.d))} sv</span>
+    <button type="button" class="small danger" id="sel-del">🗑 Supprimer</button>
+    <button type="button" class="small" id="sel-edit" aria-label="Modifier">✏️</button>
+    <button type="button" class="small" id="sel-x" aria-label="Fermer">×</button>`;
+  bar.hidden = false;
+  $('#sel-del').onclick = () => deleteTree(t);
+  $('#sel-edit').onclick = () => editTree(t.id);
+  $('#sel-x').onclick = () => selectTree(null);
+}
+
+/** Supprimer sans question, avec possibilité d'annuler */
+function deleteTree(t) {
+  selectTree(null);
+  removeTree(t);
+  if (S.view === 'resume') renderResume();
+  toast(`N° ${t.n} supprimé (${essNom(t.ess)} ${t.d} cm)`, { action: 'Annuler', ms: 5000, onAction: () => {
+    S.m.arbres.push(t);
+    saveM();
+    drawTrees();
+    updateStats();
+    if (S.view === 'resume') renderResume();
+    toast(`N° ${t.n} remis`);
+  } });
+}
 
 /* ------------------------------------------------------------------ */
 /* Périmètre                                                           */
@@ -1082,7 +1155,11 @@ function renderPlus() {
     </details>
     <details class="sec"><summary>Tarif de cubage (sylves par tige)</summary>
       <label>Nom du tarif<input id="t-nom" value="${esc(s.tarifNom || '')}"></label>
-      <div class="alert">Le tarif proposé est <b>indicatif</b>. Saisissez le barème en sylves utilisé par votre triage / le Service des forêts du Valais, classe par classe (les diamètres intermédiaires sont interpolés).</div>
+      <p class="hint"><b>Comment c’est calculé :</b> l’application ne calcule aucun cylindre. Pour chaque arbre, elle lit dans ce tableau
+      le volume en sylves correspondant à son diamètre à 1,3 m (entre deux lignes, elle prend la valeur intermédiaire),
+      puis additionne. La hauteur et la forme de l’arbre sont déjà comprises dans le barème.</p>
+      <div class="alert">Les valeurs proposées sont <b>provisoires</b> (≈ 0,8 sv à 30 cm, 2,5 sv à 50 cm, 5 sv à 70 cm).
+      Remplacez-les par le barème en sylves de votre triage / du Service des forêts du Valais (« Coller depuis Excel »).</div>
       <div class="tarif" id="tarif">${s.tarif.map(([d, v], i) => `<label><b>${d}</b><input data-ti="${i}" type="number" step="0.01" min="0" value="${v}" inputmode="decimal"></label>`).join('')}</div>
       <div class="row" style="margin-top:8px">
         <button type="button" class="small" id="t-paste">Coller depuis Excel</button>
