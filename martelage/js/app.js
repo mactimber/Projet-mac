@@ -40,6 +40,8 @@ const DEFAUT = () => ({
   dmin: 16,
   pas: 4,
   dmax: 100,
+  roueMin: 8,
+  roueMax: 150,
   tarif: tarifIndicatif(16, 4, 100),
   tarifNom: 'Tarif indicatif (à remplacer par le barème du triage)',
   facteur: 0.9, // 1 sylve ≈ 0,9 m³
@@ -100,11 +102,6 @@ function sylves(d) {
 /** Rayon du rond (px à l'écran) selon le diamètre. */
 const rayon = (d) => 3.5 + Math.max(0, d - 10) * 0.2;
 
-const dhpValues = () => {
-  const out = [];
-  for (let d = S.set.dmin; d <= S.set.dmax; d += S.set.pas) out.push(d);
-  return out;
-};
 
 function toast(msg, { action, onAction, ms = 2600, top = false } = {}) {
   const t = $('#toast');
@@ -383,8 +380,7 @@ function renderSaisie() {
   $('#ess-row').innerHTML = act.map((e) => `<button type="button" class="ess${e.principal ? '' : ' minor'}${e.id === S.ess ? ' on' : ''}" data-ess="${e.id}" style="--c:${esc(e.couleur)}">${esc(e.nom)}<small data-cnt="${e.id}"></small></button>`).join('');
   $('#etat-row').innerHTML = Object.entries(ETATS).filter(([k]) => k).map(([k, v]) => `<button type="button" class="etat${S.etat === k ? ' on' : ''}" data-etat="${k}">${esc(v)}</button>`).join('')
     + '<span class="tiny muted" style="align-self:center;white-space:nowrap">(prochain arbre)</span>';
-  $('#dhp-grid').innerHTML = dhpValues().map((d) => `<button type="button" class="dhp" data-d="${d}">${d}</button>`).join('')
-    + '<button type="button" class="dhp autre" data-d="autre">Autre…</button>';
+  renderRoue();
   $$('[data-pos]').forEach((b) => b.classList.toggle('on', b.dataset.pos === S.pos));
   $('#crosshair').hidden = S.pos !== 'carte';
   updateStats();
@@ -402,20 +398,76 @@ $('#etat-row').addEventListener('click', (e) => {
   S.etat = S.etat === b.dataset.etat ? '' : b.dataset.etat;
   $$('.etat').forEach((x) => x.classList.toggle('on', x.dataset.etat === S.etat));
 });
-$('#dhp-grid').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-d]');
-  if (!b) return;
-  if (b.dataset.d === 'autre') return askDiametre();
+/* Rouleau des diamètres (au cm près), à faire tourner avec le pouce ------- */
+
+const ITEM_W = 56; // largeur d'un chiffre sur le rouleau (px)
+const roue = $('#roue');
+const rMin = () => S.set.roueMin || 8;
+const rMax = () => S.set.roueMax || 150;
+S.d = (() => { try { return Number(localStorage.getItem('mt-d')) || 30; } catch { return 30; } })();
+
+function renderRoue() {
+  let h = '';
+  for (let d = rMin(); d <= rMax(); d++) h += `<span class="r-it${d % 10 === 0 ? ' dix' : d % 5 === 0 ? ' cinq' : ''}" data-v="${d}">${d}</span>`;
+  $('#roue-track').innerHTML = h;
+  S.d = Math.min(rMax(), Math.max(rMin(), S.d));
+  showD.done = false;
+  requestAnimationFrame(() => setRoue(S.d, false));
+}
+
+function setRoue(d, smooth = true) {
+  d = Math.min(rMax(), Math.max(rMin(), d));
+  roue.scrollTo({ left: (d - rMin()) * ITEM_W, behavior: smooth ? 'smooth' : 'auto' });
+  showD(d);
+}
+
+function showD(d) {
+  if (d === S.d && showD.done) return;
+  showD.done = true;
+  S.d = d;
+  lsSet('mt-d', String(d));
+  $('#d-val').textContent = d;
+  $('#d-sv').textContent = `${f2(sylves(d))} sv`;
+  $$('.r-it.on', roue).forEach((x) => x.classList.remove('on'));
+  $(`.r-it[data-v="${d}"]`, roue)?.classList.add('on');
+}
+
+let roueRaf = 0, lastTick = 0;
+roue.addEventListener('scroll', () => {
+  cancelAnimationFrame(roueRaf);
+  roueRaf = requestAnimationFrame(() => {
+    const d = Math.min(rMax(), Math.max(rMin(), rMin() + Math.round(roue.scrollLeft / ITEM_W)));
+    if (d !== S.d) {
+      showD(d);
+      const now = Date.now();
+      if (now - lastTick > 60) { try { navigator.vibrate && navigator.vibrate(4); } catch { /* */ } lastTick = now; }
+    }
+  });
+}, { passive: true });
+// toucher un chiffre : centrer dessus
+roue.addEventListener('click', (e) => {
+  const it = e.target.closest('[data-v]');
+  if (it) setRoue(Number(it.dataset.v));
+});
+// molette (ordinateur)
+roue.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  setRoue(S.d + (e.deltaY + e.deltaX > 0 ? 1 : -1));
+}, { passive: false });
+$$('[data-step]').forEach((b) => b.addEventListener('click', () => setRoue(S.d + Number(b.dataset.step))));
+$('#d-val').addEventListener('click', () => askDiametre());
+$('#btn-marquer').addEventListener('click', () => {
+  const b = $('#btn-marquer');
   b.classList.add('flash');
-  setTimeout(() => b.classList.remove('flash'), 180);
-  addTree(Number(b.dataset.d));
+  setTimeout(() => b.classList.remove('flash'), 200);
+  addTree(S.d);
 });
 $$('[data-pos]').forEach((b) => b.addEventListener('click', () => {
   S.pos = b.dataset.pos;
   lsSet('mt-pos', S.pos);
   renderSaisie();
   updateGpsChip();
-  if (S.pos === 'carte') { S.follow = false; $('#btn-locate').classList.remove('on'); toast('Placez la croix rouge sur l’arbre, puis touchez le diamètre.', { ms: 4000 }); }
+  if (S.pos === 'carte') { S.follow = false; $('#btn-locate').classList.remove('on'); toast('Placez la croix rouge sur l’arbre, puis « Marquer ».', { ms: 4000 }); }
 }));
 $('#btn-fold').addEventListener('click', () => {
   $('#saisie').classList.toggle('folded');
@@ -444,6 +496,7 @@ function askDiametre() {
     const d = Math.round(num($('input', dlg).value));
     if (e.submitter?.value !== 'ok') return;
     if (!d) { e.preventDefault(); return; }
+    if (d >= rMin() && d <= rMax()) setRoue(d, false);
     addTree(d);
   });
 }
@@ -526,7 +579,7 @@ function updateStats() {
   $('#top-count').innerHTML = `<b>${T.n}</b> tiges<br>${f1(T.sv)} sv`;
   const last = [...S.m.arbres].sort((a, b) => b.n - a.n)[0];
   $('#s-stats').innerHTML = `<b>${T.n}</b> tiges · <b>${f1(T.sv)}</b> sylves`
-    + `<span class="s-last">${last ? `Dernier : N° ${last.n} ${esc(essNom(last.ess))} ${last.d} cm${last.etat ? ` (${esc(etatNom(last.etat))})` : ''}` : 'Choisissez l’essence puis touchez le diamètre'}</span>`;
+    + `<span class="s-last">${last ? `Dernier : N° ${last.n} ${esc(essNom(last.ess))} ${last.d} cm${last.etat ? ` (${esc(etatNom(last.etat))})` : ''}` : 'Essence → tournez le rouleau → Marquer'}</span>`;
   $('#btn-undo').disabled = !S.undo.length;
   for (const e of S.set.essences) {
     const el = $(`[data-cnt="${e.id}"]`);
@@ -1015,13 +1068,17 @@ function renderPlus() {
       ${s.essences.map((e, i) => `<div class="ess-edit"><input type="checkbox" data-ea="${i}"${e.actif ? ' checked' : ''} aria-label="Active"><input data-en="${i}" value="${esc(e.nom)}"><input data-ec="${i}" value="${esc(e.court)}" maxlength="3" aria-label="Abréviation"><input type="color" data-ecol="${i}" value="${esc(e.couleur)}" aria-label="Couleur"></div>`).join('')}
       <button type="button" class="small" id="b-ess-add" style="margin-top:6px">+ Essence</button>
     </details>
-    <details class="sec"><summary>Classes de diamètre</summary>
+    <details class="sec"><summary>Rouleau et classes de diamètre</summary>
+      <div class="grid2">
+        <label>Rouleau de (cm)<input id="r-rmin" type="number" value="${s.roueMin || 8}" min="1" max="60"></label>
+        <label>à (cm)<input id="r-rmax" type="number" value="${s.roueMax || 150}" min="20" max="300"></label>
+      </div>
+      <p class="hint">On martèle au cm près avec le rouleau. Les classes ci-dessous servent seulement au tarif et aux tableaux du résumé / procès-verbal.</p>
       <div class="grid2" style="grid-template-columns:1fr 1fr 1fr">
         <label>De (cm)<input id="r-dmin" type="number" value="${s.dmin}" min="4" max="60"></label>
         <label>Pas (cm)<input id="r-pas" type="number" value="${s.pas}" min="1" max="10"></label>
         <label>Jusqu’à (cm)<input id="r-dmax" type="number" value="${s.dmax}" min="20" max="200"></label>
       </div>
-      <p class="hint">Les boutons de diamètre de l’écran « Marteler ». « Autre… » permet toujours une valeur précise.</p>
     </details>
     <details class="sec"><summary>Tarif de cubage (sylves par tige)</summary>
       <label>Nom du tarif<input id="t-nom" value="${esc(s.tarifNom || '')}"></label>
@@ -1120,7 +1177,12 @@ function renderPlus() {
     $$('details.sec').forEach((d, i) => { d.open = open[i]; });
   };
   ['#r-dmin', '#r-pas', '#r-dmax'].forEach((id) => $(id).addEventListener('change', rangeChange));
-  $$('[data-ti]').forEach((el) => el.addEventListener('change', () => { s.tarif[el.dataset.ti][1] = num(el.value); saveSet(); updateStats(); }));
+  const roueChange = () => {
+    const a = Math.round(num($('#r-rmin').value)), b = Math.round(num($('#r-rmax').value));
+    if (a >= 1 && b > a) { s.roueMin = a; s.roueMax = b; saveSet(); renderRoue(); }
+  };
+  ['#r-rmin', '#r-rmax'].forEach((id) => $(id).addEventListener('change', roueChange));
+  $$('[data-ti]').forEach((el) => el.addEventListener('change', () => { s.tarif[el.dataset.ti][1] = num(el.value); saveSet(); updateStats(); showD.done = false; showD(S.d); }));
   $('#t-nom').onchange = (e) => { s.tarifNom = e.target.value; saveSet(); };
   $('#t-reset').onclick = () => {
     if (!confirm('Remplacer le tarif par le tarif indicatif ?')) return;

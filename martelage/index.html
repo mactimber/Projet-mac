@@ -53,7 +53,18 @@
           <div class="s-body">
             <div class="ess-row" id="ess-row"></div>
             <div class="etat-row" id="etat-row"></div>
-            <div class="dhp-grid" id="dhp-grid"></div>
+            <div class="roue-zone">
+              <button type="button" class="roue-pm" data-step="-1" aria-label="1 cm de moins">−</button>
+              <div class="roue-box">
+                <div class="roue" id="roue"><div class="roue-track" id="roue-track"></div></div>
+                <div class="roue-mark" aria-hidden="true"></div>
+              </div>
+              <button type="button" class="roue-pm" data-step="1" aria-label="1 cm de plus">+</button>
+            </div>
+            <div class="marquer-row">
+              <button type="button" class="d-val" id="d-val" aria-label="Taper le diamètre">30</button>
+              <button type="button" class="marquer" id="btn-marquer">✓ Marquer<small id="d-sv"></small></button>
+            </div>
             <div class="pos-row">
               <span>Position :</span>
               <button type="button" data-pos="gps" class="seg">📡 GPS</button>
