@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>Martelage</title>
+  <meta name="description" content="Martelage au téléphone : chaque arbre relevé au GPS avec son essence et son diamètre, total en sylves, procès-verbal et exports. Triage forestier du Vallon.">
+  <meta name="theme-color" content="#24452f">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/logo-vallon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/logo-vallon-180.png">
+  <meta name="apple-mobile-web-app-title" content="Martelage">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="vendor/geoman/leaflet-geoman.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <img src="img/logo-triage.jpg" alt="Triage forestier du Vallon" class="top-logo">
+      <button class="top-titles" id="btn-martelages" type="button" aria-label="Changer de martelage">
+        <span class="app-name">Martelage</span>
+        <span class="view-title" id="m-nom">—</span>
+      </button>
+      <div class="top-count" id="top-count"></div>
+    </header>
+
+    <main id="main">
+      <!-- Vue « Marteler » : carte + saisie rapide (toujours présente, masquée au besoin) -->
+      <section id="v-marteler" class="view">
+        <div id="map"></div>
+        <div class="map-tools">
+          <button type="button" class="fab" id="btn-layers" aria-label="Fond de carte">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>
+          </button>
+          <button type="button" class="fab" id="btn-locate" aria-label="Suivre ma position">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>
+          </button>
+          <button type="button" class="fab" id="btn-fit" aria-label="Voir tous les arbres">⤢</button>
+        </div>
+        <div class="gps-chip" id="gps-chip">GPS…</div>
+        <div class="crosshair" id="crosshair" hidden></div>
+        <div class="draw-bar" id="draw-bar" hidden><span>Touchez les coins du périmètre, puis le premier point pour fermer.</span><button type="button" id="draw-cancel">Annuler</button></div>
+
+        <div class="saisie" id="saisie">
+          <div class="s-head">
+            <button type="button" class="s-toggle" id="btn-fold" aria-label="Agrandir la carte">▾</button>
+            <div class="s-stats" id="s-stats"></div>
+            <button type="button" class="small" id="btn-undo" disabled>↶ Annuler</button>
+          </div>
+          <div class="s-body">
+            <div class="ess-row" id="ess-row"></div>
+            <div class="etat-row" id="etat-row"></div>
+            <div class="dhp-grid" id="dhp-grid"></div>
+            <div class="pos-row">
+              <span>Position :</span>
+              <button type="button" data-pos="gps" class="seg">📡 GPS</button>
+              <button type="button" data-pos="carte" class="seg">✛ Centre de la carte</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="v-page" class="view page" hidden></section>
+    </main>
+
+    <nav class="tabs" aria-label="Menu">
+      <button data-view="marteler"><span>🌲</span>Marteler</button>
+      <button data-view="resume"><span>📊</span>Résumé</button>
+      <button data-view="documents"><span>📄</span>Documents</button>
+      <button data-view="plus"><span>☰</span>Plus</button>
+    </nav>
+  </div>
+
+  <dialog id="dlg" class="dialog"></dialog>
+  <div id="pv" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"><span id="toast-txt"></span><button type="button" id="toast-btn" hidden></button></div>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="vendor/geoman/leaflet-geoman.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
