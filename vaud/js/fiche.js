@@ -783,6 +783,41 @@ function setupInsetDrag(root, chantier, opt) {
   });
 }
 
+/** Carte de poche : deux cartes 85 × 53 mm côte à côte (recto et verso), à plier au milieu et à plastifier. */
+function buildPoche(root, chantier) {
+  let el = root.querySelector('.poche-print');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'poche-print';
+    root.appendChild(el);
+  }
+  const val = (key) => (root.querySelector(`textarea[data-key="${key}"]`)?.value || chantier.info?.[key] || '').trim();
+  const tel = (t) => esc(t).replace(/(\d) (?=\d)/g, '$1&nbsp;');
+  const coord = (kind) => {
+    const s = chantier.symbols.find((x) => x.kind === kind);
+    if (!s) return '<span class="pc-vide">à placer sur la carte</span>';
+    const { E, N } = wgs84ToLV95(s.lat, s.lng);
+    return `${fmt(E)} / ${fmt(N)}`;
+  };
+  const nom = (chantier.info?.name || '').trim();
+  el.innerHTML = `
+    <div class="pc-card pc-recto">
+      <div class="pc-head">Numéros d'urgence${nom ? `<small>${esc(nom)}</small>` : ''}</div>
+      <div class="pc-nums">${NUMEROS_ATTR.map(([n, l]) => `<div><span>${l}</span><b>${n}</b></div>`).join('')}</div>
+      <div class="pc-row"><span>Médecin</span><b>${tel(val('medecin'))}</b></div>
+      <div class="pc-row"><span>Hôpital</span><b>${tel(val('hopital'))}</b></div>
+    </div>
+    <div class="pc-card pc-verso">
+      <div class="pc-sec">${symbolSvg('heli', 13)} Sauvetage aérien</div>
+      <div class="pc-lieu">${esc(val('lieu_h'))}</div>
+      <div class="pc-coord">${coord('heli')}</div>
+      <div class="pc-sec pc-t">${symbolSvg('point_t', 13)} Sauvetage terrestre</div>
+      <div class="pc-lieu">${esc(val('localite_t'))}</div>
+      <div class="pc-coord">${coord('point_t')}</div>
+      <div class="pc-annonce"><b>Annonce :</b> Qui · Quoi · Quand · Où (coord. H ou T) · Combien · Autres dangers</div>
+    </div>`;
+}
+
 /** Lieu du point T pour le cartouche : le texte écrit sur la fiche tel quel, sinon le lieu trouvé sur la carte (raccourci). */
 function lieuT(info, T) {
   const ecrit = (info.localite_t || '').trim();
@@ -870,7 +905,8 @@ export function printFiche(root, chantier, { poche = false } = {}) {
   }
   st.textContent = '@media print { @page { size: A4 portrait; margin: 8mm; } }';
   root.classList.add('print-layout');
-  root.classList.toggle('print-poche', poche); // carte de poche : seulement l'encadré orange des urgences
+  root.classList.toggle('print-poche', poche); // carte de poche : format carte de crédit, recto et verso
+  if (poche) buildPoche(root, chantier);
   root.querySelectorAll('input[type=date]').forEach((d) => {
     d.classList.toggle('is-empty', !d.value);
     // à l'impression : la date en texte simple jj.mm.aaaa (sans icône calendrier ni cadre)
