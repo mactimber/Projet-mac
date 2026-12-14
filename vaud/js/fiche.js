@@ -880,6 +880,16 @@ export function printFiche(root, chantier) {
     t.textContent = d.value ? d.value.split('-').reverse().join('.') : '';
   });
   root.querySelectorAll('textarea').forEach((t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; });
+  // Hôpital et médecin : à l'impression, le texte en clair (jamais coupé, quelle que soit la largeur)
+  root.querySelectorAll('.cf-contacts textarea').forEach((ta) => {
+    let t = ta.nextElementSibling;
+    if (!t?.classList.contains('ta-print')) {
+      t = document.createElement('div');
+      t.className = 'ta-print';
+      ta.after(t);
+    }
+    t.textContent = ta.value.replace(/(\d) (?=\d)/g, '$1\u00a0'); // numéro jamais coupé en deux lignes
+  });
   fitFicheMap(chantier);
   fitOrgMap(chantier);
   let done = false;
