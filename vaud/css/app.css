@@ -820,3 +820,20 @@ body.viewer #map { bottom: 0; }
   display: block; flex: 1; min-width: 0; min-height: 1.3em; border: 1.5px solid #333; padding: 1px 5px;
   font-weight: 700; font-size: 11px; line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere;
 }
+
+/* Encadré orange des urgences : texte des champs en clair à l'impression (jamais coupé) */
+.print-layout .f-suva textarea { display: none !important; }
+.print-layout .f-suva .ta-print {
+  display: block; flex: 1; min-width: 0; min-height: 1.3em; background: #fff; border: 1.5px solid #333; padding: 2px 6px;
+  font-weight: 700; font-size: 12.5px; line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+/* Carte de poche : seulement l'encadré orange, en petit, avec un trait de découpe */
+#fiche-poche { white-space: nowrap; }
+@media print {
+  .print-poche .page:not(.cf-attr) { display: none !important; }
+  .print-poche .page.cf-attr { width: auto !important; height: auto !important; padding: 0 !important; margin: 0 !important; border: 0 !important; box-shadow: none !important; }
+  .print-poche .cf-attr > *:not(.f-cols) { display: none !important; }
+  .print-poche .cf-attr .f-cols { display: block !important; margin: 0 !important; }
+  .print-poche .cf-attr .f-cols > *:not(.f-suva) { display: none !important; }
+  .print-poche .f-suva { width: 120mm; zoom: 0.75; outline: 1px dashed #777; outline-offset: 3mm; margin: 4mm; break-inside: avoid; }
+}

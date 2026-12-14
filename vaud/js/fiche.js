@@ -216,6 +216,7 @@ export function renderFiche(root, chantier, opt) {
     <button type="button" id="fiche-close">← Carte</button>
     <span class="spacer"></span>
     <button type="button" id="fiche-plans" class="plans-choix ${deuxPlans ? 'on' : ''}" aria-pressed="${deuxPlans}" title="Chantier compliqué : plan de secours et plan d'organisation séparés">${deuxPlans ? '▣ 2 plans · 3 pages' : '▢ 1 plan · 2 pages'}</button>
+    <button type="button" id="fiche-poche" title="Imprimer seulement l'encadré orange des urgences, en petit, à garder dans la poche">🪪 Carte de poche</button>
     <button type="button" id="fiche-print" class="primary">🖨 Imprimer / PDF</button>
   </div>
 
@@ -495,6 +496,7 @@ export function renderFiche(root, chantier, opt) {
   });
   root.querySelector('#fiche-close').addEventListener('click', opt.onClose);
   root.querySelector('#fiche-print').addEventListener('click', () => printFiche(root, chantier));
+  root.querySelector('#fiche-poche').addEventListener('click', () => printFiche(root, chantier, { poche: true }));
   root.querySelector('#fiche-plans').addEventListener('click', () => {
     chantier.ficheDeuxPlans = !chantier.ficheDeuxPlans;
     opt.onChange();
@@ -858,7 +860,7 @@ function updateTInset(chantier) {
 }
 
 /** Passe en mise en page A4, recadre la carte, attend les fonds de carte puis imprime. */
-export function printFiche(root, chantier) {
+export function printFiche(root, chantier, { poche = false } = {}) {
   // Format de page selon l'orientation choisie (règle ajoutée après la feuille de style : elle l'emporte)
   let st = document.getElementById('page-orient');
   if (!st) {
@@ -868,6 +870,7 @@ export function printFiche(root, chantier) {
   }
   st.textContent = '@media print { @page { size: A4 portrait; margin: 8mm; } }';
   root.classList.add('print-layout');
+  root.classList.toggle('print-poche', poche); // carte de poche : seulement l'encadré orange des urgences
   root.querySelectorAll('input[type=date]').forEach((d) => {
     d.classList.toggle('is-empty', !d.value);
     // à l'impression : la date en texte simple jj.mm.aaaa (sans icône calendrier ni cadre)
@@ -881,7 +884,7 @@ export function printFiche(root, chantier) {
   });
   root.querySelectorAll('textarea').forEach((t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; });
   // Hôpital et médecin : à l'impression, le texte en clair (jamais coupé, quelle que soit la largeur)
-  root.querySelectorAll('.cf-contacts textarea').forEach((ta) => {
+  root.querySelectorAll('.cf-contacts textarea, .f-suva textarea').forEach((ta) => {
     let t = ta.nextElementSibling;
     if (!t?.classList.contains('ta-print')) {
       t = document.createElement('div');
@@ -912,7 +915,7 @@ export function printFiche(root, chantier) {
 window.addEventListener('afterprint', () => {
   const root = document.querySelector('#fiche.print-layout');
   if (!root) return;
-  root.classList.remove('print-layout');
+  root.classList.remove('print-layout', 'print-poche');
   if (ficheMap && dernierChantier) fitFicheMap(dernierChantier); // revient au cadrage enregistré (sans l'écraser)
   if (orgMap && dernierChantier) fitOrgMap(dernierChantier);
 });
