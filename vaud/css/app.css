@@ -852,5 +852,9 @@ body.viewer #map { bottom: 0; }
   .pc-lieu { font-size: 7pt; font-weight: 700; line-height: 1.15; max-height: 2.4em; overflow: hidden; }
   .pc-coord { font-family: 'PlexCond', 'Arial Narrow', Arial, sans-serif; font-weight: 700; font-size: 14pt; line-height: 1; white-space: nowrap; }
   .pc-vide { font-family: Arial, sans-serif; font-size: 8pt; font-style: italic; color: #b3261e; }
+  .pc-bas { display: flex; gap: 2mm; align-items: flex-start; }
+  .pc-contacts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1mm; }
+  .pc-qr { flex: none; width: 18mm; margin-top: -0.5mm; display: flex; flex-direction: column; align-items: center; font-size: 5pt; line-height: 1.1; color: #333; text-align: center; }
+  .pc-qr svg { width: 18mm; height: 18mm; display: block; }
   .pc-annonce { margin-top: auto; font-size: 6pt; line-height: 1.2; color: #333; }
 }

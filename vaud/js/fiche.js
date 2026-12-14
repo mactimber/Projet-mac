@@ -800,12 +800,18 @@ function buildPoche(root, chantier) {
     return `${fmt(E)} / ${fmt(N)}`;
   };
   const nom = (chantier.info?.name || '').trim();
+  const qr = root.querySelector('#f-qr:not([hidden]) #f-qr-img')?.innerHTML || ''; // même QR que la fiche
   el.innerHTML = `
     <div class="pc-card pc-recto">
       <div class="pc-head">Numéros d'urgence${nom ? `<small>${esc(nom)}</small>` : ''}</div>
       <div class="pc-nums">${NUMEROS_ATTR.map(([n, l]) => `<div><span>${l}</span><b>${n}</b></div>`).join('')}</div>
-      <div class="pc-row"><span>Médecin</span><b>${tel(val('medecin'))}</b></div>
-      <div class="pc-row"><span>Hôpital</span><b>${tel(val('hopital'))}</b></div>
+      <div class="pc-bas">
+        <div class="pc-contacts">
+          <div class="pc-row"><span>Médecin</span><b>${tel(val('medecin'))}</b></div>
+          <div class="pc-row"><span>Hôpital</span><b>${tel(val('hopital'))}</b></div>
+        </div>
+        ${qr ? `<div class="pc-qr">${qr}<span>Plan du chantier</span></div>` : ''}
+      </div>
     </div>
     <div class="pc-card pc-verso">
       <div class="pc-sec">${symbolSvg('heli', 13)} Sauvetage aérien</div>
