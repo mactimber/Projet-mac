@@ -812,12 +812,13 @@ function buildPoche(root, chantier, nb = 1) {
   const paire = `
     <div class="pc-paire">
     <div class="pc-card pc-recto">
-      <div class="pc-head">Numéros d'urgence${nom ? `<small>${esc(nom)}</small>` : ''}</div>
+      <div class="pc-head">Numéros d'urgence</div>
       <div class="pc-nums">${NUMEROS_ATTR.map(([n, l]) => `<div><span>${l}</span><b>${n}</b></div>`).join('')}</div>
       <div class="pc-bas">
         <div class="pc-contacts">
           <div class="pc-row"><span>Médecin</span><b>${tel(val('medecin'))}</b></div>
           <div class="pc-row"><span>Hôpital</span><b>${tel(val('hopital'))}</b></div>
+          ${nom ? `<div class="pc-nom">${esc(nom)}</div>` : ''}
         </div>
         ${qr ? `<div class="pc-qr">${qr}<span>Plan du chantier</span></div>` : ''}
       </div>
