@@ -783,7 +783,7 @@ function setupInsetDrag(root, chantier, opt) {
   });
 }
 
-/** Carte de poche : deux cartes 85 × 53 mm côte à côte (recto et verso), à plier au milieu et à plastifier. */
+/** Carte de poche : deux cartes 80 × 48 mm côte à côte (recto et verso), à plier au milieu et à plastifier. */
 function buildPoche(root, chantier) {
   let el = root.querySelector('.poche-print');
   if (!el) {
