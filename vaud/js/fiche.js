@@ -818,7 +818,7 @@ function buildPoche(root, chantier, nb = 1) {
         <div class="pc-contacts">
           <div class="pc-row"><span>Médecin</span><b>${tel(val('medecin'))}</b></div>
           <div class="pc-row"><span>Hôpital</span><b>${tel(val('hopital'))}</b></div>
-          ${nom ? `<div class="pc-nom">${esc(nom)}</div>` : ''}
+          ${nom ? `<div class="pc-nom"><span>Chantier :</span> ${esc(nom)}</div>` : ''}
         </div>
         ${qr ? `<div class="pc-qr">${qr}<span>Plan du chantier</span></div>` : ''}
       </div>
