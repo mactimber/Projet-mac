@@ -496,7 +496,15 @@ export function renderFiche(root, chantier, opt) {
   });
   root.querySelector('#fiche-close').addEventListener('click', opt.onClose);
   root.querySelector('#fiche-print').addEventListener('click', () => printFiche(root, chantier));
-  root.querySelector('#fiche-poche').addEventListener('click', () => printFiche(root, chantier, { poche: true }));
+  root.querySelector('#fiche-poche').addEventListener('click', () => {
+    let n = 5;
+    try { n = Number(localStorage.getItem('poche-nb')) || 5; } catch (e) { /* stockage indisponible */ }
+    const rep = prompt('Combien de cartes de poche sur la feuille A4 ? (1 à 5)', String(n));
+    if (rep === null) return;
+    n = Math.min(5, Math.max(1, parseInt(rep, 10) || 5));
+    try { localStorage.setItem('poche-nb', String(n)); } catch (e) { /* stockage indisponible */ }
+    printFiche(root, chantier, { poche: n });
+  });
   root.querySelector('#fiche-plans').addEventListener('click', () => {
     chantier.ficheDeuxPlans = !chantier.ficheDeuxPlans;
     opt.onChange();
@@ -784,7 +792,7 @@ function setupInsetDrag(root, chantier, opt) {
 }
 
 /** Carte de poche : deux cartes 80 × 48 mm côte à côte (recto et verso), à plier au milieu et à plastifier. */
-function buildPoche(root, chantier) {
+function buildPoche(root, chantier, nb = 1) {
   let el = root.querySelector('.poche-print');
   if (!el) {
     el = document.createElement('div');
@@ -801,7 +809,8 @@ function buildPoche(root, chantier) {
   };
   const nom = (chantier.info?.name || '').trim();
   const qr = root.querySelector('#f-qr:not([hidden]) #f-qr-img')?.innerHTML || ''; // même QR que la fiche
-  el.innerHTML = `
+  const paire = `
+    <div class="pc-paire">
     <div class="pc-card pc-recto">
       <div class="pc-head">Numéros d'urgence${nom ? `<small>${esc(nom)}</small>` : ''}</div>
       <div class="pc-nums">${NUMEROS_ATTR.map(([n, l]) => `<div><span>${l}</span><b>${n}</b></div>`).join('')}</div>
@@ -821,7 +830,9 @@ function buildPoche(root, chantier) {
       <div class="pc-lieu">${esc(val('localite_t'))}</div>
       <div class="pc-coord">${coord('point_t')}</div>
       <div class="pc-annonce"><b>Annonce :</b> Qui · Quoi · Quand · Où (coord. H ou T) · Combien · Autres dangers</div>
+    </div>
     </div>`;
+  el.innerHTML = paire.repeat(nb); // plusieurs cartes sur la même feuille, pour toute l'équipe
 }
 
 /** Lieu du point T pour le cartouche : le texte écrit sur la fiche tel quel, sinon le lieu trouvé sur la carte (raccourci). */
@@ -912,7 +923,7 @@ export function printFiche(root, chantier, { poche = false } = {}) {
   st.textContent = '@media print { @page { size: A4 portrait; margin: 8mm; } }';
   root.classList.add('print-layout');
   root.classList.toggle('print-poche', poche); // carte de poche : format carte de crédit, recto et verso
-  if (poche) buildPoche(root, chantier);
+  if (poche) buildPoche(root, chantier, poche === true ? 1 : poche);
   root.querySelectorAll('input[type=date]').forEach((d) => {
     d.classList.toggle('is-empty', !d.value);
     // à l'impression : la date en texte simple jj.mm.aaaa (sans icône calendrier ni cadre)

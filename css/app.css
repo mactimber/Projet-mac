@@ -831,7 +831,8 @@ body.viewer #map { bottom: 0; }
   .print-poche .page { display: none !important; }
   #fiche.print-poche { min-height: 0 !important; height: auto !important; padding: 0 !important; }
   html:has(#fiche.print-poche), html:has(#fiche.print-poche) body { height: auto !important; min-height: 0 !important; overflow: visible !important; }
-  .print-poche .poche-print { display: flex; margin: 6mm 0 0 6mm; font-family: Arial, Helvetica, sans-serif; color: #111; }
+  .print-poche .poche-print { display: flex; flex-direction: column; gap: 4mm; margin: 2mm 0 0 4mm; font-family: Arial, Helvetica, sans-serif; color: #111; }
+  .pc-paire { display: flex; break-inside: avoid; }
   .pc-card { box-sizing: border-box; width: 80mm; height: 48mm; padding: 1.6mm 2.2mm; overflow: hidden; border: 0.3mm dashed #888; background: #fff; display: flex; flex-direction: column; gap: 1mm; }
   .pc-recto { border-right: 0.3mm dotted #bbb; }
   .pc-verso { border-left: 0; }
