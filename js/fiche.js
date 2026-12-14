@@ -216,6 +216,7 @@ export function renderFiche(root, chantier, opt) {
     <button type="button" id="fiche-close">← Carte</button>
     <span class="spacer"></span>
     <button type="button" id="fiche-plans" class="plans-choix ${deuxPlans ? 'on' : ''}" aria-pressed="${deuxPlans}" title="Chantier compliqué : plan de secours et plan d'organisation séparés">${deuxPlans ? '▣ 2 plans · 3 pages' : '▢ 1 plan · 2 pages'}</button>
+    <button type="button" id="fiche-poche" title="Imprimer seulement l'encadré orange des urgences, en petit, à garder dans la poche">🪪 Carte de poche</button>
     <button type="button" id="fiche-print" class="primary">🖨 Imprimer / PDF</button>
   </div>
 
@@ -495,6 +496,7 @@ export function renderFiche(root, chantier, opt) {
   });
   root.querySelector('#fiche-close').addEventListener('click', opt.onClose);
   root.querySelector('#fiche-print').addEventListener('click', () => printFiche(root, chantier));
+  root.querySelector('#fiche-poche').addEventListener('click', () => printFiche(root, chantier, { poche: true }));
   root.querySelector('#fiche-plans').addEventListener('click', () => {
     chantier.ficheDeuxPlans = !chantier.ficheDeuxPlans;
     opt.onChange();
@@ -781,6 +783,47 @@ function setupInsetDrag(root, chantier, opt) {
   });
 }
 
+/** Carte de poche : deux cartes 80 × 48 mm côte à côte (recto et verso), à plier au milieu et à plastifier. */
+function buildPoche(root, chantier) {
+  let el = root.querySelector('.poche-print');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'poche-print';
+    root.appendChild(el);
+  }
+  const val = (key) => (root.querySelector(`textarea[data-key="${key}"]`)?.value || chantier.info?.[key] || '').trim();
+  const tel = (t) => esc(t).replace(/(\d) (?=\d)/g, '$1&nbsp;');
+  const coord = (kind) => {
+    const s = chantier.symbols.find((x) => x.kind === kind);
+    if (!s) return '<span class="pc-vide">à placer sur la carte</span>';
+    const { E, N } = wgs84ToLV95(s.lat, s.lng);
+    return `${fmt(E)} / ${fmt(N)}`;
+  };
+  const nom = (chantier.info?.name || '').trim();
+  const qr = root.querySelector('#f-qr:not([hidden]) #f-qr-img')?.innerHTML || ''; // même QR que la fiche
+  el.innerHTML = `
+    <div class="pc-card pc-recto">
+      <div class="pc-head">Numéros d'urgence${nom ? `<small>${esc(nom)}</small>` : ''}</div>
+      <div class="pc-nums">${NUMEROS_ATTR.map(([n, l]) => `<div><span>${l}</span><b>${n}</b></div>`).join('')}</div>
+      <div class="pc-bas">
+        <div class="pc-contacts">
+          <div class="pc-row"><span>Médecin</span><b>${tel(val('medecin'))}</b></div>
+          <div class="pc-row"><span>Hôpital</span><b>${tel(val('hopital'))}</b></div>
+        </div>
+        ${qr ? `<div class="pc-qr">${qr}<span>Plan du chantier</span></div>` : ''}
+      </div>
+    </div>
+    <div class="pc-card pc-verso">
+      <div class="pc-sec">${symbolSvg('heli', 13)} Sauvetage aérien</div>
+      <div class="pc-lieu">${esc(val('lieu_h'))}</div>
+      <div class="pc-coord">${coord('heli')}</div>
+      <div class="pc-sec pc-t">${symbolSvg('point_t', 13)} Sauvetage terrestre</div>
+      <div class="pc-lieu">${esc(val('localite_t'))}</div>
+      <div class="pc-coord">${coord('point_t')}</div>
+      <div class="pc-annonce"><b>Annonce :</b> Qui · Quoi · Quand · Où (coord. H ou T) · Combien · Autres dangers</div>
+    </div>`;
+}
+
 /** Lieu du point T pour le cartouche : le texte écrit sur la fiche tel quel, sinon le lieu trouvé sur la carte (raccourci). */
 function lieuT(info, T) {
   const ecrit = (info.localite_t || '').trim();
@@ -858,7 +901,7 @@ function updateTInset(chantier) {
 }
 
 /** Passe en mise en page A4, recadre la carte, attend les fonds de carte puis imprime. */
-export function printFiche(root, chantier) {
+export function printFiche(root, chantier, { poche = false } = {}) {
   // Format de page selon l'orientation choisie (règle ajoutée après la feuille de style : elle l'emporte)
   let st = document.getElementById('page-orient');
   if (!st) {
@@ -868,6 +911,8 @@ export function printFiche(root, chantier) {
   }
   st.textContent = '@media print { @page { size: A4 portrait; margin: 8mm; } }';
   root.classList.add('print-layout');
+  root.classList.toggle('print-poche', poche); // carte de poche : format carte de crédit, recto et verso
+  if (poche) buildPoche(root, chantier);
   root.querySelectorAll('input[type=date]').forEach((d) => {
     d.classList.toggle('is-empty', !d.value);
     // à l'impression : la date en texte simple jj.mm.aaaa (sans icône calendrier ni cadre)
@@ -881,7 +926,7 @@ export function printFiche(root, chantier) {
   });
   root.querySelectorAll('textarea').forEach((t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; });
   // Hôpital et médecin : à l'impression, le texte en clair (jamais coupé, quelle que soit la largeur)
-  root.querySelectorAll('.cf-contacts textarea').forEach((ta) => {
+  root.querySelectorAll('.cf-contacts textarea, .f-suva textarea').forEach((ta) => {
     let t = ta.nextElementSibling;
     if (!t?.classList.contains('ta-print')) {
       t = document.createElement('div');
@@ -912,7 +957,7 @@ export function printFiche(root, chantier) {
 window.addEventListener('afterprint', () => {
   const root = document.querySelector('#fiche.print-layout');
   if (!root) return;
-  root.classList.remove('print-layout');
+  root.classList.remove('print-layout', 'print-poche');
   if (ficheMap && dernierChantier) fitFicheMap(dernierChantier); // revient au cadrage enregistré (sans l'écraser)
   if (orgMap && dernierChantier) fitOrgMap(dernierChantier);
 });
