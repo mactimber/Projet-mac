@@ -209,7 +209,16 @@ $('#btn-layers').addEventListener('click', () => {
 let chantier = null;
 const parcelGroup = L.featureGroup().addTo(map);
 const symbolGroup = L.featureGroup().addTo(map);
-let parcelLayer = null;
+let parcelLayer = null; // première poche
+let parcelLayers = []; // toutes les poches (périmètres de coupe)
+/** Toutes les poches du chantier : chantier.parcel (la première) puis chantier.poches (les suivantes). */
+const anneaux = (c) => [c.parcel, ...(c.poches || [])].filter((r) => Array.isArray(r) && r.length >= 3);
+function setAnneaux(c, list) {
+  c.parcel = list[0] || null;
+  if (list.length > 1) c.poches = list.slice(1);
+  else delete c.poches;
+}
+let ajoutPoche = false; // le prochain relevé ajoute une poche au lieu de remplacer
 
 const ACTIVE = 'vd-active-chantier';
 let saveTimer = null;
@@ -219,7 +228,7 @@ let saveTimer = null;
 /* ------------------------------------------------------------------ */
 const histo = { passe: [], futur: [], dernier: null };
 const HISTO_MAX = 60;
-const etatPlan = () => JSON.stringify({ parcel: chantier.parcel || null, symbols: chantier.symbols || [] });
+const etatPlan = () => JSON.stringify({ parcel: chantier.parcel || null, poches: chantier.poches || null, symbols: chantier.symbols || [] });
 /** Appelé à chaque enregistrement : garde l'état précédent si le plan a changé. */
 function memoriser() {
   if (!chantier) return;
@@ -247,6 +256,8 @@ function majHisto() {
 function restaurer(e) {
   const o = JSON.parse(e);
   chantier.parcel = o.parcel;
+  if (o.poches) chantier.poches = o.poches;
+  else delete chantier.poches;
   chantier.symbols = o.symbols;
   histo.dernier = e;
   hideRotate();
@@ -332,7 +343,7 @@ async function openChantier(c) {
   drawAll();
   resetHisto(); // l'historique est propre à chaque chantier
   if (chantier.view) map.setView([chantier.view.lat, chantier.view.lng], chantier.view.zoom);
-  else if (parcelLayer) map.fitBounds(parcelLayer.getBounds().pad(0.3));
+  else if (parcelLayer) map.fitBounds(parcelGroup.getBounds().pad(0.3));
   closeSheet();
 }
 
@@ -348,17 +359,25 @@ function drawAll() {
 function drawParcel() {
   parcelGroup.clearLayers();
   parcelLayer = null;
-  if (!chantier.parcel) return;
-  L.polygon(chantier.parcel, PARCEL_STYLE_OUTLINE).addTo(parcelGroup);
-  parcelLayer = L.polygon(chantier.parcel, { ...PARCEL_STYLE, pmIgnore: false }).addTo(parcelGroup);
-  parcelLayer.on('pm:edit', () => {
-    chantier.parcel = parcelLayer.getLatLngs()[0].map((ll) => [ll.lat, ll.lng]);
-    autoHeli(chantier);
-    drawSymbols();
-    parcelGroup.getLayers()[0].setLatLngs(chantier.parcel);
-    save();
-    if (currentStep === 'parcelle') renderParcelSheet();
+  parcelLayers = [];
+  const list = anneaux(chantier);
+  list.forEach((ring, i) => {
+    const contour = L.polygon(ring, PARCEL_STYLE_OUTLINE).addTo(parcelGroup);
+    const lay = L.polygon(ring, { ...PARCEL_STYLE, pmIgnore: false }).addTo(parcelGroup);
+    if (list.length > 1) lay.bindTooltip(`Poche ${i + 1}`, { permanent: true, direction: 'center', className: 'poche-tag' });
+    lay.on('pm:edit', () => {
+      const l2 = anneaux(chantier);
+      l2[i] = lay.getLatLngs()[0].map((ll) => [ll.lat, ll.lng]);
+      setAnneaux(chantier, l2);
+      contour.setLatLngs(l2[i]);
+      autoHeli(chantier);
+      drawSymbols();
+      save();
+      if (currentStep === 'parcelle') renderParcelSheet();
+    });
+    parcelLayers.push(lay);
   });
+  parcelLayer = parcelLayers[0] || null;
 }
 
 const layerById = new Map();
@@ -537,26 +556,53 @@ function renderParcelSheet() {
         <button type="button" id="p-draw" class="primary">✏️ Dessiner sur la carte</button>
         <button type="button" id="p-gps">👣 Marcher autour (GPS)</button>
       </div>`;
-    $('#p-draw').addEventListener('click', startParcelDraw);
-    $('#p-gps').addEventListener('click', () => recorder.start());
+    $('#p-draw').addEventListener('click', () => { ajoutPoche = false; startParcelDraw(); });
+    $('#p-gps').addEventListener('click', () => { ajoutPoche = false; recorder.start(); });
     return;
   }
   const heli = chantier.symbols.find((s) => s.kind === 'heli');
-  const area = formatArea(polygonArea(parcelLayer)).split(' (')[0];
+  const surf = parcelLayers.map((l) => polygonArea(l));
+  const total = surf.reduce((a, x) => a + x, 0);
+  const area = formatArea(total).split(' (')[0];
+  const plusieurs = parcelLayers.length > 1;
   body.innerHTML = `
-    <h2>1. Parcelle <small>${esc(area)}</small></h2>
-    ${heli ? `<div class="heli-box">${symbolSvg('heli', 34)}<div><b>Coordonnée hélico</b><br><span class="mono">${formatLV95(heli.lat, heli.lng)}</span>${heli.alt ? ` · ${Math.round(heli.alt)} m` : ''}<br><small>${heli.manual ? 'déplacée à la main' : 'milieu de la parcelle'}</small></div></div>` : ''}
+    <h2>1. Parcelle <small>${esc(area)}${plusieurs ? ` · ${parcelLayers.length} poches` : ''}</small></h2>
+    ${heli ? `<div class="heli-box">${symbolSvg('heli', 34)}<div><b>Coordonnée hélico</b><br><span class="mono">${formatLV95(heli.lat, heli.lng)}</span>${heli.alt ? ` · ${Math.round(heli.alt)} m` : ''}<br><small>${heli.manual ? 'déplacée à la main' : `milieu de la ${plusieurs ? 'poche 1' : 'parcelle'}`}</small></div></div>` : ''}
+    ${plusieurs ? `<ul class="poche-list">${surf.map((x, i) => `<li><b>Poche ${i + 1}</b> <span>${esc(formatArea(x).split(' (')[0])}</span>
+      <button type="button" class="link" data-voir="${i}">Voir</button>
+      <button type="button" class="link danger" data-effacer="${i}">Effacer</button></li>`).join('')}</ul>` : ''}
+    <div class="poche-add"><span>Ajouter une poche :</span>
+      <button type="button" id="p-add-gps">👣 À pied (GPS)</button>
+      <button type="button" id="p-add-draw">✏️ Dessiner</button>
+    </div>
     <div class="big-actions">
       <button type="button" id="p-edit">${editingParcel ? '✔ Terminer la modification' : '✥ Modifier les limites'}</button>
       <button type="button" id="p-next" class="primary">Suivant : symboles →</button>
     </div>
-    <button type="button" id="p-del" class="link danger">Effacer la parcelle et recommencer</button>`;
+    <button type="button" id="p-del" class="link danger">${plusieurs ? 'Effacer toutes les poches et recommencer' : 'Effacer la parcelle et recommencer'}</button>`;
   $('#p-edit').addEventListener('click', () => (editingParcel ? stopParcelEdit() : startParcelEdit()));
   $('#p-next').addEventListener('click', () => openStep('symboles'));
-  $('#p-del').addEventListener('click', () => {
-    if (!confirm('Effacer la parcelle ?')) return;
+  $('#p-add-gps').addEventListener('click', () => { stopParcelEdit(); ajoutPoche = true; recorder.start(); });
+  $('#p-add-draw').addEventListener('click', () => { stopParcelEdit(); ajoutPoche = true; startParcelDraw(); });
+  body.querySelectorAll('[data-voir]').forEach((bt) => bt.addEventListener('click', () => {
+    map.fitBounds(parcelLayers[+bt.dataset.voir].getBounds().pad(0.3));
+  }));
+  body.querySelectorAll('[data-effacer]').forEach((bt) => bt.addEventListener('click', () => {
+    const i = +bt.dataset.effacer;
+    if (!confirm(`Effacer la poche ${i + 1} ?`)) return;
     stopParcelEdit();
-    chantier.parcel = null;
+    const list = anneaux(chantier);
+    list.splice(i, 1);
+    setAnneaux(chantier, list);
+    autoHeli(chantier);
+    drawAll();
+    save();
+    renderParcelSheet();
+  }));
+  $('#p-del').addEventListener('click', () => {
+    if (!confirm(plusieurs ? 'Effacer toutes les poches ?' : 'Effacer la parcelle ?')) return;
+    stopParcelEdit();
+    setAnneaux(chantier, []);
     chantier.symbols = chantier.symbols.filter((s) => !(s.kind === 'heli' && !s.manual));
     drawAll();
     save();
@@ -568,14 +614,14 @@ let editingParcel = false;
 function startParcelEdit() {
   if (!parcelLayer) return;
   editingParcel = true;
-  parcelLayer.pm.enable({ allowSelfIntersection: false });
+  parcelLayers.forEach((l) => l.pm.enable({ allowSelfIntersection: false }));
   hint('Glissez les points pour corriger les limites.', stopParcelEdit);
   renderParcelSheet();
 }
 function stopParcelEdit() {
   if (!editingParcel) return;
   editingParcel = false;
-  parcelLayer?.pm.disable();
+  parcelLayers.forEach((l) => l.pm.disable());
   hideHint();
   if (currentStep === 'parcelle') renderParcelSheet();
 }
@@ -589,7 +635,7 @@ function startParcelDraw() {
     snappable: false,
   });
   $('#sheet').hidden = true;
-  hint('Touchez chaque coin de la parcelle, puis le premier point pour fermer.', () => {
+  hint(ajoutPoche ? 'Touchez chaque coin de la nouvelle poche, puis le premier point pour fermer.' : 'Touchez chaque coin de la parcelle, puis le premier point pour fermer.', () => {
     map.pm.disableDraw();
     hideHint();
     $('#sheet').hidden = false;
@@ -605,15 +651,18 @@ map.on('pm:create', (e) => {
 });
 
 function setParcel(ring) {
-  chantier.parcel = ring;
+  const ajout = ajoutPoche && !!chantier.parcel;
+  ajoutPoche = false;
+  if (ajout) setAnneaux(chantier, [...anneaux(chantier), ring]);
+  else chantier.parcel = ring;
   autoHeli(chantier);
   drawAll();
   save();
-  map.fitBounds(parcelLayer.getBounds().pad(0.3));
+  map.fitBounds((ajout ? parcelLayers[parcelLayers.length - 1] : parcelLayer).getBounds().pad(0.3));
   $('#sheet').hidden = false;
   currentStep = 'parcelle';
   renderParcelSheet();
-  toast('Parcelle enregistrée. Place hélico placée au milieu.');
+  toast(ajout ? `Poche ${parcelLayers.length} enregistrée.` : 'Parcelle enregistrée. Place hélico placée au milieu.');
 }
 
 /* Étape 2 : symboles ------------------------------------------------- */
@@ -1004,6 +1053,7 @@ const recorder = {
     if (pts.length < 3) {
       toast(`Relevé annulé (${pts.length} point(s), il en faut au moins 3).`);
       $('#sheet').hidden = false;
+      ajoutPoche = false;
       return;
     }
     toast(`Périmètre : ${formatLength(pathLength(pts))}`);
@@ -1251,9 +1301,9 @@ async function openViewer(plan) {
   document.body.classList.add('viewer');
   $('#chantier-name').textContent = plan.info.name || 'Plan de coupe';
   const g = L.featureGroup().addTo(map);
-  if (plan.parcel) {
-    L.polygon(plan.parcel, PARCEL_STYLE_OUTLINE).addTo(g);
-    L.polygon(plan.parcel, { ...PARCEL_STYLE, interactive: false }).addTo(g);
+  for (const ring of anneaux(plan)) {
+    L.polygon(ring, PARCEL_STYLE_OUTLINE).addTo(g);
+    L.polygon(ring, { ...PARCEL_STYLE, interactive: false }).addTo(g);
   }
   for (const s of plan.symbols) symbolLayer(s, { interactive: false })?.addTo(g);
   if (g.getLayers().length) map.fitBounds(g.getBounds().pad(0.15));
@@ -1272,7 +1322,8 @@ async function openViewer(plan) {
       else if (follow) map.panTo(ll);
       let txt = `Précision ±${Math.round(acc)} m`;
       if (plan.parcel) {
-        const r = situation(ll, plan.parcel);
+        // la poche la plus proche (ou celle où l'on se trouve)
+        const r = anneaux(plan).map((ring) => situation(ll, ring)).sort((a, b) => (a.inside ? -1 : b.inside ? 1 : a.d - b.d))[0];
         txt = r.inside
           ? `<b class="ok">Vous êtes dans la parcelle</b> · ${txt}`
           : `Parcelle à <b>${r.d >= 1000 ? `${(r.d / 1000).toFixed(1)} km` : `${Math.round(r.d)} m`}</b> direction <b>${r.dir}</b> · ${txt}`;

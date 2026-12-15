@@ -525,9 +525,9 @@ export function renderFiche(root, chantier, opt) {
     m.attributionControl.setPrefix(false);
     opt.makeBaseLayer().addTo(m);
     L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(m);
-    if (chantier.parcel) {
-      L.polygon(chantier.parcel, PARCEL_STYLE_OUTLINE).addTo(m);
-      L.polygon(chantier.parcel, { ...PARCEL_FICHE, interactive: false }).addTo(m);
+    for (const ring of toutesPoches(chantier)) {
+      L.polygon(ring, PARCEL_STYLE_OUTLINE).addTo(m);
+      L.polygon(ring, { ...PARCEL_FICHE, interactive: false }).addTo(m);
     }
     return m;
   };
@@ -620,7 +620,7 @@ function fitOrgMap(chantier, { auto = false } = {}) {
   if (v && !auto) {
     orgMap.fitBounds([[v.s, v.w], [v.n, v.e]], { animate: false });
   } else {
-    const pts = [...(chantier.parcel || [])];
+    const pts = toutesPoches(chantier).flat();
     for (const s of chantier.symbols) {
       const d = SYMBOL_BY_KIND[s.kind];
       if (!d || !(d.group === 'Coupe' || ['zone', 'layon', 'zone_rajeunissement', 'layon_debardage', 'roulotte'].includes(s.kind))) continue;
@@ -655,7 +655,7 @@ function fitFicheMap(chantier, { auto = false } = {}) {
   }
   // Plan de secours : parcelle + H + T (un point T éloigné est montré dans le cartouche)
   const loin = tLoin(chantier);
-  const pts = [...(chantier.parcel || [])];
+  const pts = toutesPoches(chantier).flat();
   for (const s of chantier.symbols) {
     if (s.kind === 'heli' || (s.kind === 'point_t' && !loin)) pts.push([s.lat, s.lng]);
     // plan unique (coupe + secours) : la coupe doit aussi être dans le cadre
@@ -688,7 +688,7 @@ let ficheOpt = null;
 
 /** Tout le chantier sauf le point T. */
 function chantierSansT(chantier, T) {
-  const pts = [...(chantier.parcel || [])];
+  const pts = toutesPoches(chantier).flat();
   for (const s of chantier.symbols) {
     if (s === T || s.kind === 'acces_t') continue; // le chemin d'accès va jusqu'au point T
     if (s.lat != null) pts.push([s.lat, s.lng]);
@@ -836,6 +836,11 @@ function buildPoche(root, chantier, nb = 1) {
   el.innerHTML = paire.repeat(nb); // plusieurs cartes sur la même feuille, pour toute l'équipe
 }
 
+/** Toutes les poches (périmètres de coupe) du chantier : la première, puis les suivantes. */
+function toutesPoches(c) {
+  return [c.parcel, ...(c.poches || [])].filter((r) => Array.isArray(r) && r.length >= 3);
+}
+
 /** Lieu du point T pour le cartouche : le texte écrit sur la fiche tel quel, sinon le lieu trouvé sur la carte (raccourci). */
 function lieuT(info, T) {
   const ecrit = (info.localite_t || '').trim();
@@ -898,7 +903,7 @@ function updateTInset(chantier) {
       doubleClickZoom: false, touchZoom: false, boxZoom: false, keyboard: false, tap: false,
     });
     ficheOpt.makeBaseLayer().addTo(insetMap);
-    if (chantier.parcel) L.polygon(chantier.parcel, { ...PARCEL_FICHE, interactive: false }).addTo(insetMap);
+    for (const ring of toutesPoches(chantier)) L.polygon(ring, { ...PARCEL_FICHE, interactive: false }).addTo(insetMap);
   }
   if (insetMap._acces) insetMap._acces.remove();
   insetMap._acces = acces ? symbolLayer(acces, { interactive: false })?.addTo(insetMap) : null;

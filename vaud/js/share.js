@@ -25,7 +25,8 @@ async function pipe(bytes, Stream) {
 
 /** Objet compact du plan. */
 function compact(chantier) {
-  const pts = [...(chantier.parcel || [])];
+  const poches = (chantier.poches || []).filter((r) => r?.length >= 3);
+  const pts = [...(chantier.parcel || []), ...poches.flat()];
   chantier.symbols.forEach((s) => { if (s.lat != null) pts.push([s.lat, s.lng]); });
   if (!pts.length) return null;
   const o = wgs84ToLV95(pts[0][0], pts[0][1]);
@@ -54,7 +55,9 @@ function compact(chantier) {
       s.push(e);
     }
   }
-  return { v: 1, n: chantier.info?.name || '', o: O, p: chantier.parcel ? flat(chantier.parcel) : [], s };
+  const out = { v: 1, n: chantier.info?.name || '', o: O, p: chantier.parcel ? flat(chantier.parcel) : [], s };
+  if (poches.length) out.q = poches.map(flat); // poches supplémentaires (les anciens liens n'en ont pas)
+  return out;
 }
 
 /** Lien à mettre dans le QR code. Retourne null si le plan est vide. */
@@ -106,7 +109,9 @@ export async function readPlan(hash) {
       symbols.push(s);
     }
   }
-  return { info: { name: c.n }, parcel: c.p.length ? unflat(c.p) : null, symbols };
+  const plan = { info: { name: c.n }, parcel: c.p.length ? unflat(c.p) : null, symbols };
+  if (Array.isArray(c.q) && c.q.length) plan.poches = c.q.map(unflat);
+  return plan;
 }
 
 /** SVG du QR code pour un texte (bibliothèque qrcode-generator, chargée dans index.html). */
