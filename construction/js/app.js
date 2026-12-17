@@ -376,7 +376,7 @@ function drawSymbols() {
     if (!layer) continue;
     layerById.set(s.id, layer);
     layer.on('click', (e) => {
-      if (moving) { L.DomEvent.stop(e); moveClick(e.latlng); return; }
+      if (lineSel) { L.DomEvent.stop(e); if (s !== lineSel) { endMove(); symbolPopup(s, e.latlng); } return; }
       if (placing) return;
       L.DomEvent.stop(e);
       symbolPopup(s, e.latlng);
@@ -720,6 +720,7 @@ const ROT_SUIVANT = {
 };
 const rotGroup = L.layerGroup().addTo(map);
 let rotSel = null;
+let lineSel = null; // ligne en cours de déplacement / rotation
 const ROT_R = 58; // rayon du cercle de rotation (px)
 /** Redessine un seul symbole pendant qu'on le tourne (sans tout redessiner). */
 function refreshLayer(s) {
@@ -741,6 +742,7 @@ function showRotate(s) {
 }
 function hideRotate() {
   rotSel = null;
+  lineSel = null;
   rotGroup.clearLayers();
 }
 function drawRotate() {
@@ -845,53 +847,74 @@ function startPlacing(kind) {
   });
 }
 
-/* Déplacer / tourner une ligne déjà posée : 1er toucher = nouveau début, 2e toucher = direction */
-let moving = null;
+/* Déplacer / tourner une ligne déjà posée, comme les piles de l'application de base :
+   poignée ✥ au milieu pour la glisser, poignée ⟳ sur le cercle pour la tourner autour de son milieu. */
+const Z_PROJ = 22; // projection fine (Mercator) : rotation sans déformer la ligne
+const proj = (p) => map.project(L.latLng(p[0], p[1]), Z_PROJ);
+const unproj = (pt) => { const ll = map.unproject(pt, Z_PROJ); return [ll.lat, ll.lng]; };
+function centreLigne(pts) {
+  const ps = pts.map(proj);
+  const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+  return L.point((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2);
+}
 function startMove(s) {
   stopPlacing();
-  moving = { s, step: 0, avant: s.pts.map((p) => [...p]) };
-  map.getContainer().classList.add('placing');
+  hideRotate();
+  lineSel = s;
   $('#sheet').hidden = true;
-  hint('Touchez le nouvel emplacement du début de la ligne (le point blanc).', endMove);
-  marquerDebut();
-}
-function marquerDebut() {
-  tempGroup.clearLayers();
-  if (moving) L.circleMarker(moving.s.pts[0], { radius: 8, color: '#111', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(tempGroup);
+  hint('Glissez ✥ pour déplacer, ⟳ pour tourner. « Terminer » quand c\'est en place.', endMove);
+  drawLineEdit();
 }
 function endMove() {
-  const s = moving?.s;
-  moving = null;
-  tempGroup.clearLayers();
-  map.getContainer().classList.remove('placing');
+  const s = lineSel;
+  lineSel = null;
+  rotGroup.clearLayers();
   hideHint();
   if (s) { fetchDeniv(s); drawSymbols(); save(); }
 }
-function moveClick(ll) {
-  const s = moving.s;
-  const [la, lo] = s.pts[0];
-  if (moving.step === 0) {
-    s.pts = s.pts.map(([y, x]) => [y + ll.lat - la, x + ll.lng - lo]);
-    moving.step = 1;
-    drawSymbols();
-    save();
-    marquerDebut();
-    $('#hint-text').textContent = 'Touchez maintenant dans la direction voulue, ou « Terminer » pour garder la direction.';
-    return;
-  }
-  // rotation autour du début (en mètres locaux) pour que la ligne parte vers le point touché
-  const k = Math.cos((la * Math.PI) / 180);
-  const fin = s.pts[s.pts.length - 1];
-  const ang = (y, x) => Math.atan2(y - la, (x - lo) * k);
-  const d = ang(ll.lat, ll.lng) - ang(fin[0], fin[1]);
-  const c = Math.cos(d), sn = Math.sin(d);
-  s.pts = s.pts.map(([y, x]) => {
-    const dx = (x - lo) * k, dy = y - la;
-    return [la + dx * sn + dy * c, lo + (dx * c - dy * sn) / k];
+function drawLineEdit() {
+  rotGroup.clearLayers();
+  const s = lineSel;
+  if (!s || !chantier?.symbols.includes(s)) { lineSel = null; return; }
+  const c = centreLigne(s.pts);
+  const cLL = map.unproject(c, Z_PROJ);
+  const cPx = map.latLngToContainerPoint(cLL);
+  // rayon : un peu plus que la demi-longueur à l'écran (au moins celui des piles)
+  const finPx = map.latLngToContainerPoint(s.pts[s.pts.length - 1]);
+  const R = Math.max(ROT_R, Math.min(160, cPx.distanceTo(finPx) + 26));
+  const ang = Math.atan2(finPx.y - cPx.y, finPx.x - cPx.x);
+  L.circleMarker(cLL, { radius: R, color: '#1f9a3a', weight: 2, dashArray: '4 6', fill: false, interactive: false }).addTo(rotGroup);
+  const mv = L.marker(cLL, {
+    draggable: true, zIndexOffset: 3000, keyboard: false,
+    icon: L.divIcon({ className: 'rot-handle', html: '<div>✥</div>', iconSize: [44, 44], iconAnchor: [22, 22] }),
+  }).addTo(rotGroup);
+  const rt = L.marker(map.containerPointToLatLng([cPx.x + R * Math.cos(ang), cPx.y + R * Math.sin(ang)]), {
+    draggable: true, zIndexOffset: 3000, keyboard: false,
+    icon: L.divIcon({ className: 'rot-handle', html: '<div>⟳</div>', iconSize: [44, 44], iconAnchor: [22, 22] }),
+  }).addTo(rotGroup);
+  let base = null;
+  const debut = () => { base = { pts: s.pts.map(proj), c, a0: null }; };
+  mv.on('dragstart', debut);
+  mv.on('drag', () => {
+    const d = map.project(mv.getLatLng(), Z_PROJ).subtract(base.c);
+    s.pts = base.pts.map((p) => unproj(p.add(d)));
+    refreshLayer(s);
   });
-  toast('Ligne déplacée');
-  endMove();
+  rt.on('dragstart', () => { debut(); base.a0 = Math.atan2(map.project(rt.getLatLng(), Z_PROJ).y - c.y, map.project(rt.getLatLng(), Z_PROJ).x - c.x); });
+  rt.on('drag', () => {
+    const q = map.project(rt.getLatLng(), Z_PROJ);
+    const d = Math.atan2(q.y - c.y, q.x - c.x) - base.a0;
+    const co = Math.cos(d), si = Math.sin(d);
+    s.pts = base.pts.map((p) => unproj(L.point(c.x + (p.x - c.x) * co - (p.y - c.y) * si, c.y + (p.x - c.x) * si + (p.y - c.y) * co)));
+    refreshLayer(s);
+  });
+  const fin = () => { save(); drawSymbols(); drawLineEdit(); };
+  mv.on('dragend', fin);
+  rt.on('dragend', fin);
+  mv.on('click', (e) => L.DomEvent.stop(e));
+  rt.on('click', (e) => L.DomEvent.stop(e));
 }
+map.on('zoomend', () => { if (lineSel) drawLineEdit(); });
 
 function stopPlacing() {
   placing = null;
@@ -926,8 +949,8 @@ function finishZone() {
 
 map.on('click', (e) => {
   const ll = e.latlng;
-  if (moving) { moveClick(ll); return; }
   if (!placing) {
+    if (lineSel) { endMove(); return; }
     if (rotSel) { hideRotate(); hideHint(); }
     return;
   }
