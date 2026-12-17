@@ -41,6 +41,20 @@ function midPoint(pts) {
   return L.latLng(pts[0]);
 }
 
+/** Clé des extrémités d'une ligne : le dénivelé enregistré n'est valable que pour ces deux points. */
+export const cleExtremites = (pts) => [pts[0], pts[pts.length - 1]].map((p) => p.map((v) => v.toFixed(6)).join(',')).join(';');
+
+/** Dénivelé et pente d'un ouvrage en ligne (ex. « ↗ 3,2 m · pente 26 % · ≈ 19 marches ») ; '' si inconnu. */
+export function denivTxt(s) {
+  const z = s.dz;
+  if (!z || !s.pts || z.cle !== cleExtremites(s.pts) || z.a == null || z.b == null) return '';
+  const dz = z.b - z.a, l = lengthOf(s.pts);
+  const v = (x) => String(Math.round(Math.abs(x) * 10) / 10).replace('.', ',');
+  let t = `${dz >= 0 ? '↗' : '↘'} ${v(dz)} m · pente ${l ? Math.round((Math.abs(dz) / l) * 100) : 0} %`;
+  if (s.kind === 'escalier' && Math.abs(dz) >= 0.3) t += ` · ≈ ${Math.round(Math.abs(dz) / 0.17)} marches de 17 cm`;
+  return t;
+}
+
 /** Longueur lisible : 12,5 m (dixième sous 100 m), 245 m, 1.25 km. */
 export const fmtLen = (m) => {
   if (m >= 1000) return `${(m / 1000).toFixed(2)} km`;
@@ -202,7 +216,8 @@ export function symbolLayer(s, opt = {}) {
   if (def.measure) labelMarker(midPoint(pts), esc(fmtLen(lengthOf(pts))), 'tag-dist', inter).addTo(g);
   else if (def.ouvrage) {
     // Ouvrage en ligne : description + longueur mesurée (ex. « Barrière bois · 24 m »)
-    const len = `<b>${esc(fmtLen(lengthOf(pts)))}</b>`;
+    const dzt = denivTxt(s);
+    const len = `<b>${esc(fmtLen(lengthOf(pts)))}</b>${dzt ? ` · ${esc(dzt.split(' · ')[0])}` : ''}`;
     labelMarker(midPoint(pts), s.text ? `${esc(s.text)} · ${len}` : len, 'tag-ouvrage', inter).addTo(g);
   } else if (s.text) labelMarker(midPoint(pts), esc(s.text), 'tag-ouvrage', inter).addTo(g);
   return g;

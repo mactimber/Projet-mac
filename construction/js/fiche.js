@@ -1,7 +1,7 @@
 // Fiche chantier (construction) et PSPS : affichée sur le téléphone et imprimable en A4 (PDF).
 
 import { SYMBOLS, SYMBOL_BY_KIND, symbolSvg } from './symbols.js';
-import { symbolLayer, esc, bearing, lengthOf, fmtLen, PARCEL_STYLE_OUTLINE } from './draw.js';
+import { symbolLayer, esc, bearing, lengthOf, fmtLen, denivTxt, PARCEL_STYLE_OUTLINE } from './draw.js';
 
 /** Zone du chantier sur les plans de la fiche : rempli de rouge, bien visible (comme le plan CFPF). */
 const PARCEL_FICHE = { color: '#d62d20', weight: 2.5, fillColor: '#e8573f', fillOpacity: 0.38 };
@@ -171,6 +171,37 @@ export function renderFiche(root, chantier, opt) {
   const DANGERS = ['Chute de hauteur (plus de 2 m)', 'Chute d\'objets, charges suspendues', 'Fouilles, tranchées, éboulement', 'Engins et machines de chantier',
     'Outils (tronçonneuse, scie, meuleuse…)', 'Ligne électrique', 'Conduites enterrées (gaz, eau, électricité)', 'Trafic routier', 'Public, promeneurs, tiers',
     'Terrain en pente ou glissant', 'Eau, ruisseau', 'Arbres dangereux, bois mort', 'Bruit, poussière, produits', 'Météo (chaleur, froid, orage)', 'Travail isolé', 'Pas de réseau mobile'];
+  // Mesures proposées pour chaque danger coché (modifiables dans le tableau)
+  const MESURES_TYPES = {
+    'Chute de hauteur (plus de 2 m)': 'Garde-corps provisoire, harnais antichute attaché, échafaudage contrôlé.',
+    'Chute d\'objets, charges suspendues': 'Personne sous la charge, zone interdite balisée, élingues contrôlées, casque.',
+    'Fouilles, tranchées, éboulement': 'Étayage ou talutage dès 1,5 m, déblais à 1 m du bord, échelle de sortie.',
+    'Engins et machines de chantier': 'Distance de sécurité, contact visuel avec le machiniste, habits haute visibilité.',
+    'Outils (tronçonneuse, scie, meuleuse…)': 'Personnel formé, outils contrôlés, EPI adaptés (anti-coupure, lunettes).',
+    'Ligne électrique': 'Distance de 5 m au minimum, annonce au gestionnaire, mise hors tension si nécessaire.',
+    'Conduites enterrées (gaz, eau, électricité)': 'Plans des conduites demandés avant les travaux, sondage à la main.',
+    'Trafic routier': 'Signalisation selon les normes VSS, sentinelles, habits haute visibilité.',
+    'Public, promeneurs, tiers': 'Barrages et rubalise, panneaux d\'information, sentinelles aux accès.',
+    'Terrain en pente ou glissant': 'Chaussures adaptées, assurage par corde si nécessaire, jamais en dessous d\'un collègue.',
+    'Eau, ruisseau': 'Jamais seul au bord de l\'eau, gilet de sauvetage si l\'eau est profonde.',
+    'Arbres dangereux, bois mort': 'Abattre ou sécuriser avant les travaux, zone d\'exclusion autour.',
+    'Bruit, poussière, produits': 'Protection auditive, masque, fiches de données de sécurité sur place.',
+    'Météo (chaleur, froid, orage)': 'Consulter la météo chaque jour, arrêt en cas d\'orage ou de vent fort, eau et pauses.',
+    'Travail isolé': 'Jamais seul, contact régulier convenu, appareil d\'alarme pour personne isolée.',
+    'Pas de réseau mobile': 'Radio, point de réseau connu et indiqué à tous, alarme depuis le point T.',
+  };
+  const dm = (info.dangers_mesures && typeof info.dangers_mesures === 'object') ? info.dangers_mesures : (info.dangers_mesures = {});
+  const ligneDanger = (d) => {
+    const v = dm[d] || {};
+    return `<tr data-dt="${esc(d)}"><td class="dt-d">${esc(d)}</td>
+      <td><div class="f-auto f-auto-plain"><textarea rows="1" data-dtm="${esc(d)}">${esc(v.m ?? MESURES_TYPES[d] ?? '')}</textarea></div></td>
+      <td><div class="f-auto f-auto-plain"><textarea rows="1" data-dtq="${esc(d)}" placeholder="Qui / quand">${esc(v.q || '')}</textarea></div></td></tr>`;
+  };
+  // Intervenants et qualifications (tableau) ; au départ, une ligne par personne de l'équipe
+  if (!Array.isArray(info.intervenants)) {
+    info.intervenants = String(info.equipe || '').split('\n').map((l) => l.split(/\s[–-]\s|\s*\+?\d[\d ]{6,}/)[0].trim()).filter(Boolean).map((n) => ({ n, f: '', q: '', t: '' }));
+  }
+  const ligneInterv = (p, i) => `<tr data-iv="${i}">${['n', 'f', 'q', 't'].map((k) => `<td><div class="f-auto f-auto-plain"><textarea rows="1" data-ivk="${k}" data-ivi="${i}">${esc(p[k] || '')}</textarea></div></td>`).join('')}<td class="no-print"><button type="button" class="iv-del" data-ivdel="${i}" aria-label="Supprimer la ligne">×</button></td></tr>`;
   const EPI = ['Casque', 'Lunettes / visière', 'Protection auditive', 'Gants', 'Chaussures de sécurité', 'Habits haute visibilité', 'Pantalon anti-coupure', 'Harnais antichute', 'Masque anti-poussière'];
   const coches = new Set(Array.isArray(info.dangers_coches) ? info.dangers_coches : []);
   const epiCoches = new Set(Array.isArray(info.epi_coches) ? info.epi_coches : []);
@@ -210,7 +241,7 @@ export function renderFiche(root, chantier, opt) {
   // Symboles affichés sur chaque plan (selon le groupe de symbols.js)
   // 1 plan (2 pages, par défaut) ou 2 plans séparés (3 pages) pour un chantier compliqué
   const deuxPlans = !!chantier.ficheDeuxPlans;
-  const nbPages = (deuxPlans ? 2 : 1) + 2 + (photos.length ? 1 : 0);
+  const nbPages = (deuxPlans ? 2 : 1) + 3 + (photos.length ? 1 : 0);
   const pFiche = deuxPlans ? 3 : 2;
   const kindsSec = SYMBOLS.filter((d) => surPlan1(chantier, d.kind) && chantier.symbols.some((s) => s.kind === d.kind) && !['texte', 'zone'].includes(d.kind));
   const kindsOrg = SYMBOLS.filter((d) => estOrga(d.kind) && chantier.symbols.some((s) => s.kind === d.kind) && !['texte', 'zone'].includes(d.kind));
@@ -231,6 +262,8 @@ export function renderFiche(root, chantier, opt) {
     <button type="button" id="fiche-close">← Carte</button>
     <span class="spacer"></span>
     <button type="button" id="fiche-plans" class="plans-choix ${deuxPlans ? 'on' : ''}" aria-pressed="${deuxPlans}" title="Chantier compliqué : plan de secours et plan d'organisation séparés">${deuxPlans ? '▣ 2 plans' : '▢ 1 plan'} · ${nbPages} pages</button>
+    ${opt.onShare ? '<button type="button" id="fiche-share" title="Envoyer ce chantier à un collègue (WhatsApp, e-mail…)">📤 Envoyer</button>' : ''}
+    <button type="button" id="fiche-controle" title="Feuille à cocher chaque matin, à garder dans la roulotte">✅ Contrôle journalier</button>
     <button type="button" id="fiche-poche" title="Imprimer seulement l'encadré orange des urgences, en petit, à garder dans la poche">🪪 Carte de poche</button>
     <button type="button" id="fiche-print" class="primary">🖨 Imprimer / PDF</button>
   </div>
@@ -378,12 +411,12 @@ export function renderFiche(root, chantier, opt) {
 
     <h2 class="f-sec">Ouvrages à réaliser</h2>
     ${ouvrages.length ? `<table class="f-table">
-      <thead><tr><th>N°</th><th>Ouvrage</th><th>Description</th><th>Longueur</th><th>Photos</th></tr></thead>
+      <thead><tr><th>N°</th><th>Ouvrage</th><th>Description</th><th>Longueur, dénivelé</th><th>Photos</th></tr></thead>
       <tbody>${ouvrages.map((o, i) => `<tr>
         <td>${i + 1}</td>
         <td class="f-tw">${symbolSvg(o.kind, 18)} ${esc(SYMBOL_BY_KIND[o.kind].label)}</td>
         <td>${esc(o.text || '')}</td>
-        <td>${o.pts ? fmtLen(lengthOf(o.pts)) : ''}</td>
+        <td>${o.pts ? `${fmtLen(lengthOf(o.pts))}${denivTxt(o) ? `<br><small>${esc(denivTxt(o))}</small>` : ''}` : ''}</td>
         <td>${(o.photos || []).length || ''}</td></tr>`).join('')}</tbody></table>`
       : '<p class="missing">Aucun ouvrage placé sur la carte (étape 2). Touchez un ouvrage posé pour ajouter sa description et des photos.</p>'}
 
@@ -448,16 +481,38 @@ export function renderFiche(root, chantier, opt) {
       </div>
     </section>
 
+    <h2 class="f-sec">Qualification des collaborateurs et des entreprises</h2>
+    <table class="f-table f-iv">
+      <thead><tr><th>Nom / entreprise</th><th>Fonction</th><th>Qualification (CFC, cours, permis, secouriste)</th><th>Tâche sur ce chantier</th><th class="no-print"></th></tr></thead>
+      <tbody id="iv-body">${info.intervenants.map(ligneInterv).join('')}</tbody>
+    </table>
+    <button type="button" id="iv-add" class="no-print iv-add">+ Ajouter une personne</button>
+
     <h2 class="f-sec">Dangers et mesures</h2>
     <div class="f-checks f-checks-row f-checks-4">${DANGERS.map((d) => `<label><input type="checkbox" data-danger="${esc(d)}" ${coches.has(d) ? 'checked' : ''}> ${esc(d)}</label>`).join('')}</div>
+    <table class="f-table f-dt">
+      <thead><tr><th>Danger</th><th>Mesures de protection</th><th>Qui / quand</th></tr></thead>
+      <tbody id="dt-body">${DANGERS.filter((d) => coches.has(d)).map(ligneDanger).join('') || '<tr class="dt-vide"><td colspan="3" class="missing">Cochez les dangers présents : une ligne avec des mesures proposées s\'ajoute ici.</td></tr>'}</tbody>
+    </table>
     <section class="f-work">
       <div class="f-col">
-        ${field('mesures', 'Mesures de protection (pour chaque danger coché)', { multi: true, ph: 'ex. chute de hauteur : garde-corps, harnais ; fouille : étayage dès 1,5 m…' })}
+        ${field('mesures', 'Mesures générales', { multi: true, ph: 'Mesures valables pour tout le chantier…' })}
       </div>
       <div class="f-col">
         ${field('dangers_texte', 'Autres dangers, remarques', { multi: true })}
       </div>
     </section>
+    <footer class="cf-foot"><span></span><span>Établi le ${etabli} · Page ${pFiche + 1}/${nbPages}</span></footer>
+  </article>
+
+  <article class="page cf-page cf-attr cf-psps">
+    <header class="f-head f-head-small">
+      <div>
+        <div class="f-kicker">PSPS (SUITE)</div>
+        <div class="f-title-small" data-mirror="name">${esc(info.name || '')}</div>
+      </div>
+      <img src="img/logo-triage.jpg" alt="" class="f-logo f-logo-small">
+    </header>
 
     <h2 class="f-sec">Équipements de protection individuelle (EPI)</h2>
     <div class="f-checks f-checks-row">${EPI.map((d) => `<label><input type="checkbox" data-epi="${esc(d)}" ${epiCoches.has(d) ? 'checked' : ''}> ${esc(d)}</label>`).join('')}</div>
@@ -483,7 +538,7 @@ export function renderFiche(root, chantier, opt) {
       </div>
     </section>
 
-    <footer class="cf-foot"><span>Responsable : ________________ · Date : ________ · Signature : ________________</span><span>Établi le ${etabli} · Page ${pFiche + 1}/${nbPages}</span></footer>
+    <footer class="cf-foot"><span>Responsable : ________________ · Date : ________ · Signature : ________________</span><span>Établi le ${etabli} · Page ${pFiche + 2}/${nbPages}</span></footer>
   </article>
 
   ${photos.length ? `<article class="page cf-page cf-attr page-photos">
@@ -571,6 +626,7 @@ export function renderFiche(root, chantier, opt) {
   }));
   root.querySelectorAll('[data-danger]').forEach((cb) => cb.addEventListener('change', () => {
     info.dangers_coches = [...root.querySelectorAll('[data-danger]:checked')].map((x) => x.dataset.danger);
+    majDangers();
     opt.onChange();
   }));
 
@@ -609,6 +665,53 @@ export function renderFiche(root, chantier, opt) {
     try { localStorage.setItem('poche-nb', String(n)); } catch (e) { /* stockage indisponible */ }
     printFiche(root, chantier, { poche: n });
   });
+  root.querySelector('#fiche-controle').addEventListener('click', () => printFiche(root, chantier, { controle: true }));
+  root.querySelector('#fiche-share')?.addEventListener('click', () => opt.onShare());
+  // Tableau dangers / mesures : chaque case modifiée est gardée par danger
+  const dtBody = root.querySelector('#dt-body');
+  const branche = (scope) => scope.querySelectorAll('.f-auto textarea').forEach((ta) => {
+    const g = () => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight + 2}px`; };
+    requestAnimationFrame(g);
+    ta.addEventListener('input', g);
+  });
+  dtBody.addEventListener('input', (e) => {
+    const t = e.target, d = t.dataset.dtm || t.dataset.dtq;
+    if (!d) return;
+    dm[d] = dm[d] || {};
+    if (t.dataset.dtm) dm[d].m = t.value; else dm[d].q = t.value;
+    opt.onChange();
+  });
+  const majDangers = () => {
+    const c = new Set(info.dangers_coches || []);
+    dtBody.innerHTML = DANGERS.filter((d) => c.has(d)).map(ligneDanger).join('') || '<tr class="dt-vide"><td colspan="3" class="missing">Cochez les dangers présents : une ligne avec des mesures proposées s\'ajoute ici.</td></tr>';
+    branche(dtBody);
+  };
+  // Tableau des intervenants
+  const ivBody = root.querySelector('#iv-body');
+  const majInterv = () => { ivBody.innerHTML = info.intervenants.map(ligneInterv).join(''); branche(ivBody); };
+  ivBody.addEventListener('input', (e) => {
+    const t = e.target;
+    if (!t.dataset.ivk) return;
+    info.intervenants[Number(t.dataset.ivi)][t.dataset.ivk] = t.value;
+    opt.onChange();
+  });
+  ivBody.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ivdel]');
+    if (!b) return;
+    const p = info.intervenants[Number(b.dataset.ivdel)];
+    if (Object.values(p).some(Boolean) && !confirm(`Supprimer la ligne « ${p.n || 'sans nom'} » ?`)) return;
+    info.intervenants.splice(Number(b.dataset.ivdel), 1);
+    majInterv();
+    opt.onChange();
+  });
+  root.querySelector('#iv-add').addEventListener('click', () => {
+    info.intervenants.push({ n: '', f: '', q: '', t: '' });
+    majInterv();
+    opt.onChange();
+    ivBody.querySelector('tr:last-child textarea')?.focus();
+  });
+  branche(ivBody);
+  branche(dtBody);
   root.querySelector('#fiche-plans').addEventListener('click', () => {
     chantier.ficheDeuxPlans = !chantier.ficheDeuxPlans;
     opt.onChange();
@@ -1017,7 +1120,36 @@ function updateTInset(chantier) {
 }
 
 /** Passe en mise en page A4, recadre la carte, attend les fonds de carte puis imprime. */
-export function printFiche(root, chantier, { poche = false } = {}) {
+/** Feuille de contrôle journalier : une ligne par point, une colonne par jour (cocher ou initiales). */
+const CONTROLES = [
+  ['Météo consultée, travail possible', 'Accès et point T libres, réseau ou radio OK'],
+  ['Signalisation et barrages en place', 'Rubalise et clôtures intactes'],
+  ['EPI portés par tous', 'Trousse de secours complète, secouriste présent'],
+  ['Machines et outils contrôlés', 'Échafaudages, garde-corps, étayages contrôlés'],
+  ['Équipe instruite (tâches et dangers du jour)', 'Nouvelle personne : instruction faite'],
+  ['Zone de travail rangée, déchets évacués', 'Fin de journée : chantier sécurisé'],
+].flat();
+function buildControle(root, chantier) {
+  root.querySelector('.controle-print')?.remove();
+  const info = chantier.info || {};
+  const jours = 10;
+  const d = (v) => (v ? v.split('-').reverse().join('.') : '');
+  const el = document.createElement('div');
+  el.className = 'controle-print';
+  el.innerHTML = `<div class="cj-head"><div><div class="cj-kick">CONTRÔLE JOURNALIER DE SÉCURITÉ</div><div class="cj-nom">${esc(info.name || 'Chantier')}</div>
+    <div class="cj-sub">${esc([info.lieu_h, info.date ? `du ${d(info.date)}${info.date_fin ? ` au ${d(info.date_fin)}` : ''}` : '', info.responsable ? `Responsable : ${info.responsable}` : ''].filter(Boolean).join(' · '))}</div></div>
+    <img src="img/logo-triage.jpg" alt="" class="cj-logo"></div>
+    <p class="cj-mode">Chaque matin avant le début des travaux : ✓ = en ordre · ✗ = pas en ordre (noter la mesure en bas) · – = pas concerné.</p>
+    <table class="cj-table"><thead><tr><th>Point à contrôler</th>${Array.from({ length: jours }, () => '<th class="cj-j">Date<br>&nbsp;</th>').join('')}</tr></thead>
+    <tbody>${CONTROLES.map((c) => `<tr><td>${esc(c)}</td>${'<td></td>'.repeat(jours)}</tr>`).join('')}
+    <tr class="cj-vis"><td><b>Visa du responsable</b></td>${'<td></td>'.repeat(jours)}</tr></tbody></table>
+    <table class="cj-table cj-rem"><thead><tr><th class="cj-dt">Date</th><th>Problème constaté</th><th>Mesure prise</th><th class="cj-dt">Visa</th></tr></thead>
+    <tbody>${'<tr><td></td><td></td><td></td><td></td></tr>'.repeat(7)}</tbody></table>
+    <p class="cj-pied">Urgence 144 · Coordonnées et point T : voir la fiche chantier et la carte de poche.</p>`;
+  root.appendChild(el);
+}
+
+export function printFiche(root, chantier, { poche = false, controle = false } = {}) {
   // Format de page selon l'orientation choisie (règle ajoutée après la feuille de style : elle l'emporte)
   let st = document.getElementById('page-orient');
   if (!st) {
@@ -1029,6 +1161,8 @@ export function printFiche(root, chantier, { poche = false } = {}) {
   root.classList.add('print-layout');
   root.classList.toggle('print-poche', poche); // carte de poche : format carte de crédit, recto et verso
   if (poche) buildPoche(root, chantier, poche === true ? 1 : poche);
+  root.classList.toggle('print-controle', controle); // feuille de contrôle journalier seule
+  if (controle) buildControle(root, chantier);
   root.querySelectorAll('input[type=date]').forEach((d) => {
     d.classList.toggle('is-empty', !d.value);
     // à l'impression : la date en texte simple jj.mm.aaaa (sans icône calendrier ni cadre)
@@ -1073,7 +1207,7 @@ export function printFiche(root, chantier, { poche = false } = {}) {
 window.addEventListener('afterprint', () => {
   const root = document.querySelector('#fiche.print-layout');
   if (!root) return;
-  root.classList.remove('print-layout', 'print-poche');
+  root.classList.remove('print-layout', 'print-poche', 'print-controle');
   if (ficheMap && dernierChantier) fitFicheMap(dernierChantier); // revient au cadrage enregistré (sans l'écraser)
   if (orgMap && dernierChantier) fitOrgMap(dernierChantier);
 });

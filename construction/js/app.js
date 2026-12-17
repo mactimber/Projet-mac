@@ -3,7 +3,7 @@
 
 import { db, newChantier, uid } from './db.js';
 import { SYMBOLS, SYMBOL_BY_KIND, GROUPS, ZONE_COLORS, DESC_PROMPT, symbolSvg } from './symbols.js';
-import { symbolLayer, esc, bearing, lengthOf, fmtLen, PARCEL_STYLE, PARCEL_STYLE_OUTLINE } from './draw.js';
+import { symbolLayer, esc, bearing, lengthOf, fmtLen, denivTxt, cleExtremites, PARCEL_STYLE, PARCEL_STYLE_OUTLINE } from './draw.js';
 import { renderFiche, closeFicheMap, getResponsables, setResponsables } from './fiche.js';
 import { lookupPlace } from './place.js';
 import { readPlan } from './share.js';
@@ -376,6 +376,7 @@ function drawSymbols() {
     if (!layer) continue;
     layerById.set(s.id, layer);
     layer.on('click', (e) => {
+      if (moving) { L.DomEvent.stop(e); moveClick(e.latlng); return; }
       if (placing) return;
       L.DomEvent.stop(e);
       symbolPopup(s, e.latlng);
@@ -411,6 +412,7 @@ function symbolPopup(s, latlng) {
     ${s.kind === 'heli' && s.manual && chantier.parcel ? '<button type="button" data-a="center">Remettre au milieu de la zone</button>' : ''}
     ${ROTATIFS.includes(def.mode) ? '<button type="button" data-a="rotate">Changer la direction</button>' : ''}
     ${def.ouvrage ? `<div class="sp-desc">${esc(s.text || 'Sans description')}${s.pts ? ` · ${fmtLen(lengthOf(s.pts))}` : ''}</div>
+      ${s.pts ? `<div class="sp-coord sp-dz" data-id="${s.id}">${denivTxt(s) || (navigator.onLine === false ? 'Dénivelé : connexion nécessaire' : 'Dénivelé : calcul…')}</div>` : ''}
       ${(s.photos || []).length ? `<div class="sp-photos">${s.photos.map((ph, i) => `<img src="${ph}" alt="Photo ${i + 1}" data-ph="${i}">`).join('')}</div>` : ''}
       <button type="button" data-a="text">${s.text ? 'Modifier la description' : 'Ajouter une description'}</button>
       ${s.pts ? '<button type="button" data-a="len">Changer la longueur</button>' : ''}
@@ -418,6 +420,7 @@ function symbolPopup(s, latlng) {
     : (def.mode === 'point' || def.mode === 'orient' || def.mode === 'line') && !def.coordLabel && !def.measure ? `<button type="button" data-a="text">${s.text ? 'Modifier le texte' : 'Ajouter un texte'}</button>` : ''}
     ${def.mode === 'zone' ? `<div class="sp-coord">${esc(s.text || '')} · ${formatArea(polygonArea(L.polygon(s.pts))).split(' (')[0]}</div><button type="button" data-a="text">Renommer</button><button type="button" data-a="color">Changer la couleur</button>` : ''}
     ${movable ? '<p class="sp-hint">Pour déplacer : glissez le symbole.</p>' : ''}
+    ${def.mode === 'line' && s.pts ? '<button type="button" data-a="move">↔ Déplacer / tourner</button>' : ''}
     <div class="sp-size"><span>Taille</span><button type="button" data-t="-1" aria-label="Plus petit">−</button><b>${Math.round((s.size || 1) * 100)} %</b><button type="button" data-t="1" aria-label="Plus grand">+</button></div>
     <button type="button" data-a="del" class="danger">Supprimer</button>`;
   const pop = L.popup({ autoPan: true }).setLatLng(movable ? [s.lat, s.lng] : latlng).setContent(div).openOn(map);
@@ -458,6 +461,11 @@ function symbolPopup(s, latlng) {
     const t = prompt(def.mode === 'zone' ? 'Nom de la zone :' : def.ouvrage ? DESC_PROMPT : 'Texte affiché à côté du symbole :', s.text || '');
     if (t !== null) s.text = t;
   });
+  if (def.ouvrage && s.pts) fetchDeniv(s);
+  div.querySelector('[data-a=move]')?.addEventListener('click', () => {
+    map.closePopup(pop);
+    startMove(s);
+  });
   act('len', () => {
     // garde le début et la direction, étire ou raccourcit toute la ligne
     const actuel = lengthOf(s.pts);
@@ -465,6 +473,7 @@ function symbolPopup(s, latlng) {
     if (!m || !actuel) return;
     const k = m / actuel, [la, lo] = s.pts[0];
     s.pts = s.pts.map(([y, x]) => [la + (y - la) * k, lo + (x - lo) * k]);
+    fetchDeniv(s);
   });
   act('color', () => {
     const i = ZONE_COLORS.indexOf(s.color || ZONE_COLORS[0]);
@@ -529,6 +538,30 @@ async function fetchPlace(s) {
       save();
     }
   } catch { /* hors-ligne */ }
+}
+
+async function altitudeDe(lat, lng) {
+  const { E, N } = wgs84ToLV95(lat, lng);
+  const r = await fetch(`https://api3.geo.admin.ch/rest/services/height?easting=${E.toFixed(1)}&northing=${N.toFixed(1)}&sr=2056`);
+  const j = await r.json();
+  return j.height != null ? Number(j.height) : null;
+}
+
+/** Dénivelé d'un ouvrage en ligne (altitudes swisstopo du début et de la fin). */
+async function fetchDeniv(s) {
+  const def = SYMBOL_BY_KIND[s.kind];
+  if (!def?.ouvrage || !s.pts || s.pts.length < 2) return;
+  const cle = cleExtremites(s.pts);
+  if (s.dz?.cle === cle && s.dz.a != null) return;
+  try {
+    const [p, q] = [s.pts[0], s.pts[s.pts.length - 1]];
+    const [a, b] = await Promise.all([altitudeDe(p[0], p[1]), altitudeDe(q[0], q[1])]);
+    if (cleExtremites(s.pts) !== cle || a == null || b == null) return; // la ligne a bougé entre-temps
+    s.dz = { cle, a, b };
+    save();
+    drawSymbols();
+    document.querySelectorAll(`.sp-dz[data-id="${s.id}"]`).forEach((el) => { el.textContent = denivTxt(s); });
+  } catch { /* hors-ligne : sans dénivelé */ }
 }
 
 async function fetchAltitude(s) {
@@ -812,6 +845,54 @@ function startPlacing(kind) {
   });
 }
 
+/* Déplacer / tourner une ligne déjà posée : 1er toucher = nouveau début, 2e toucher = direction */
+let moving = null;
+function startMove(s) {
+  stopPlacing();
+  moving = { s, step: 0, avant: s.pts.map((p) => [...p]) };
+  map.getContainer().classList.add('placing');
+  $('#sheet').hidden = true;
+  hint('Touchez le nouvel emplacement du début de la ligne (le point blanc).', endMove);
+  marquerDebut();
+}
+function marquerDebut() {
+  tempGroup.clearLayers();
+  if (moving) L.circleMarker(moving.s.pts[0], { radius: 8, color: '#111', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(tempGroup);
+}
+function endMove() {
+  const s = moving?.s;
+  moving = null;
+  tempGroup.clearLayers();
+  map.getContainer().classList.remove('placing');
+  hideHint();
+  if (s) { fetchDeniv(s); drawSymbols(); save(); }
+}
+function moveClick(ll) {
+  const s = moving.s;
+  const [la, lo] = s.pts[0];
+  if (moving.step === 0) {
+    s.pts = s.pts.map(([y, x]) => [y + ll.lat - la, x + ll.lng - lo]);
+    moving.step = 1;
+    drawSymbols();
+    save();
+    marquerDebut();
+    $('#hint-text').textContent = 'Touchez maintenant dans la direction voulue, ou « Terminer » pour garder la direction.';
+    return;
+  }
+  // rotation autour du début (en mètres locaux) pour que la ligne parte vers le point touché
+  const k = Math.cos((la * Math.PI) / 180);
+  const fin = s.pts[s.pts.length - 1];
+  const ang = (y, x) => Math.atan2(y - la, (x - lo) * k);
+  const d = ang(ll.lat, ll.lng) - ang(fin[0], fin[1]);
+  const c = Math.cos(d), sn = Math.sin(d);
+  s.pts = s.pts.map(([y, x]) => {
+    const dx = (x - lo) * k, dy = y - la;
+    return [la + dx * sn + dy * c, lo + (dx * c - dy * sn) / k];
+  });
+  toast('Ligne déplacée');
+  endMove();
+}
+
 function stopPlacing() {
   placing = null;
   hideRotate();
@@ -822,7 +903,9 @@ function stopPlacing() {
 
 function finishLine() {
   const def = SYMBOL_BY_KIND[placing.kind];
-  chantier.symbols.push({ id: uid(), kind: def.kind, pts: placing.pts.map((p) => [p.lat, p.lng]) });
+  const nouv = { id: uid(), kind: def.kind, pts: placing.pts.map((p) => [p.lat, p.lng]) };
+  chantier.symbols.push(nouv);
+  fetchDeniv(nouv);
   placing.pts = [];
   tempGroup.clearLayers();
   drawSymbols();
@@ -843,6 +926,7 @@ function finishZone() {
 
 map.on('click', (e) => {
   const ll = e.latlng;
+  if (moving) { moveClick(ll); return; }
   if (!placing) {
     if (rotSel) { hideRotate(); hideHint(); }
     return;
@@ -894,7 +978,9 @@ map.on('click', (e) => {
     const a = placing.pts[0];
     if (map.latLngToContainerPoint(a).distanceTo(map.latLngToContainerPoint(ll)) < 4) return;
     const fin = pointAMetres(a, ll, placing.len);
-    chantier.symbols.push({ id: uid(), kind: def.kind, pts: [[a.lat, a.lng], [fin.lat, fin.lng]] });
+    const nouv = { id: uid(), kind: def.kind, pts: [[a.lat, a.lng], [fin.lat, fin.lng]] };
+    chantier.symbols.push(nouv);
+    fetchDeniv(nouv);
     drawSymbols();
     save();
     toast(`${def.label} : ${String(placing.len).replace('.', ',')} m posés`);
@@ -945,6 +1031,8 @@ map.on('click', (e) => {
 async function openFiche() {
   closeSheet();
   // Compléter les noms de lieu manquants (chantiers créés avant cette fonction), sans attendre plus de 3 s
+  const sansDz = chantier.symbols.filter((x) => SYMBOL_BY_KIND[x.kind]?.ouvrage && x.pts && x.dz?.cle !== cleExtremites(x.pts));
+  if (sansDz.length && navigator.onLine !== false) await Promise.race([Promise.all(sansDz.map(fetchDeniv)), new Promise((r) => setTimeout(r, 3000))]);
   const missing = chantier.symbols.filter((x) => (x.kind === 'heli' || x.kind === 'point_t') && !x.place);
   if (missing.length && navigator.onLine !== false) {
     await Promise.race([Promise.all(missing.map(fetchPlace)), new Promise((r) => setTimeout(r, 3000))]);
@@ -959,6 +1047,7 @@ async function openFiche() {
       save();
     },
     onClose: closeFiche,
+    onShare: () => partagerChantier(chantier),
     makeBaseLayer: () => makeBase(layerState.base),
     // Couches « découvertes » cochées (zones S…) : reprises sur le plan de la fiche, avec leur légende
     extraLayers: () => OVERLAYS.filter((o) => o.discover && layerState.overlays.includes(o.id) && discovered[o.id]).map((o) => {
@@ -1204,6 +1293,26 @@ function download(name, text) {
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+/** Envoie un chantier à un collègue : fichier .json par WhatsApp, e-mail… (ou téléchargement). */
+async function partagerChantier(c) {
+  await saveNow();
+  const nom = (c.info?.name || 'chantier').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'chantier';
+  const texte = JSON.stringify({ format: 'chantier-construction', version: 2, chantier: c });
+  const nomFichier = `chantier-${nom}.json`;
+  const msg = `Chantier « ${c.info?.name || 'sans nom'} » : ouvrir l'application Chantier construction, « Mes chantiers » › « Récupérer une copie », puis choisir ce fichier.`;
+  try {
+    const file = new File([texte], nomFichier, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: c.info?.name || 'Chantier', text: msg });
+      return;
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError') return; // partage annulé
+  }
+  download(nomFichier, texte);
+  alert(`Fichier « ${nomFichier} » téléchargé.\nEnvoyez-le à votre collègue (e-mail, WhatsApp…).\n\n${msg}`);
+}
+
 $('#btn-backup').addEventListener('click', async () => {
   await saveNow();
   const all = await db.list();

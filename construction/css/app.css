@@ -867,7 +867,7 @@ body.viewer #map { bottom: 0; }
 .f-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 4px; }
 .f-table th, .f-table td { border: 1px solid #999; padding: 3px 6px; text-align: left; vertical-align: top; }
 .f-table th { background: var(--green-light); font-size: 11px; text-transform: uppercase; }
-.f-table td:first-child, .f-table td:nth-child(4), .f-table td:nth-child(5) { white-space: nowrap; }
+.f-table td:first-child, .f-table td:nth-child(5) { white-space: nowrap; }
 .f-table .f-tw svg { vertical-align: middle; }
 .f-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .f-photos figure { margin: 0; break-inside: avoid; }
@@ -883,3 +883,41 @@ body.viewer #map { bottom: 0; }
 .f-checks-4 { grid-template-columns: repeat(4, 1fr); margin-bottom: 4px; }
 @media (max-width: 600px) { .f-checks-4 { grid-template-columns: 1fr 1fr; } }
 .print-layout .cf-psps .f-checks label { font-size: 10.5px; line-height: 1.25; }
+
+/* Tableaux du PSPS : intervenants, dangers et mesures */
+.f-iv td, .f-dt td { padding: 1px 4px; }
+.f-iv textarea, .f-dt textarea { width: 100%; border: 0; background: transparent; font: inherit; resize: none; padding: 2px 0; min-height: 1.4em; }
+.f-dt .dt-d { width: 30%; font-weight: 700; }
+.f-dt td:nth-child(3) { width: 20%; }
+.f-table.f-dt td:nth-child(4), .f-table.f-dt td:nth-child(5), .f-table.f-iv td:nth-child(4) { white-space: normal; }
+.f-table.f-dt td:first-child, .f-table.f-iv td:first-child { white-space: normal; }
+.iv-del { border: 0; background: none; color: var(--red); font-size: 18px; padding: 0 6px; cursor: pointer; }
+.iv-add { margin: 4px 0 2px; }
+.f-checks-4 + .f-dt { margin-top: 6px; }
+@media print { .f-iv .no-print, .iv-add { display: none !important; } }
+
+/* Feuille de contrôle journalier (imprimée seule) */
+.controle-print { display: none; }
+@media print {
+  .print-controle .page { display: none !important; }
+  #fiche.print-controle { min-height: 0 !important; height: auto !important; padding: 0 !important; }
+  html:has(#fiche.print-controle), html:has(#fiche.print-controle) body { height: auto !important; min-height: 0 !important; overflow: visible !important; }
+  .print-controle .controle-print { display: block; font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 10.5pt; }
+  .cj-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid var(--green); padding-bottom: 2mm; }
+  .cj-kick { font-size: 9pt; font-weight: 700; color: var(--green); letter-spacing: .04em; }
+  .cj-nom { font-size: 16pt; font-weight: 700; }
+  .cj-sub { font-size: 9.5pt; color: #333; }
+  .cj-logo { height: 14mm; }
+  .cj-mode { font-size: 9pt; margin: 2mm 0; }
+  .cj-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .cj-table th, .cj-table td { border: 1px solid #555; padding: 1.2mm 1.5mm; vertical-align: middle; }
+  .cj-table th { background: #eef2f6; font-size: 8.5pt; text-align: left; }
+  .cj-table th:first-child { width: 62mm; }
+  .cj-table th.cj-j { font-weight: 400; color: #666; font-size: 7.5pt; text-align: center; }
+  .cj-table tbody td { height: 8.5mm; font-size: 9.5pt; }
+  .cj-vis td { background: #f6f6f6; }
+  .cj-rem { margin-top: 5mm; }
+  .cj-rem th:first-child, .cj-rem .cj-dt { width: 20mm; }
+  .cj-rem tbody td { height: 9mm; }
+  .cj-pied { font-size: 8.5pt; color: #444; margin-top: 3mm; }
+}
