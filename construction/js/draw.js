@@ -122,7 +122,7 @@ function orientIcon(s, scale = 1) {
 export function symbolLayer(s, opt = {}) {
   const def = SYMBOL_BY_KIND[s.kind];
   if (!def) return null;
-  const scale = opt.scale || 1;
+  const scale = (opt.scale || 1) * (s.size || 1); // s.size : taille choisie pour ce symbole (1 = normale)
   const inter = !!opt.interactive;
 
   if (def.mode === 'point') {
@@ -160,8 +160,14 @@ export function symbolLayer(s, opt = {}) {
     const color = s.color || ZONE_COLORS[0];
     L.polygon(pts, { color, weight: 2.5 * scale, dashArray: '7 5', fillColor: color, fillOpacity: 0.18, interactive: inter }).addTo(g);
     if (s.text) {
-      const c = parcelCenter(pts.map(([lat, lng]) => ({ lat, lng }))) || L.polygon(pts).getBounds().getCenter();
-      labelMarker(c, esc(s.text), 'tag-zone', inter, `border-color:${color};color:${color}`).addTo(g);
+      // position choisie à la main (s.labelPos), sinon au milieu de la zone
+      const c = s.labelPos || parcelCenter(pts.map(([lat, lng]) => ({ lat, lng }))) || L.polygon(pts).getBounds().getCenter();
+      const lab = labelMarker(c, esc(s.text), 'tag-zone', inter, `border-color:${color};color:${color}`);
+      if (opt.onLabelMove && inter) {
+        lab.options.draggable = true;
+        lab.on('dragend', () => opt.onLabelMove(lab.getLatLng()));
+      }
+      lab.addTo(g);
     }
     return g;
   }
@@ -170,10 +176,18 @@ export function symbolLayer(s, opt = {}) {
   const pts = s.pts || [];
   if (pts.length < 2) return null;
   if (def.outline) L.polyline(pts, { color: def.outline, weight: (def.weight + 3) * scale, interactive: inter, lineCap: 'round', lineJoin: 'round' }).addTo(g);
-  L.polyline(pts, { color: def.color, weight: def.weight * scale, interactive: inter, lineCap: 'round', lineJoin: 'round' }).addTo(g);
+  L.polyline(pts, { color: def.color, weight: def.weight * scale, interactive: inter, lineCap: 'round', lineJoin: 'round', dashArray: def.dash }).addTo(g);
   // Motif (poteaux de barrière, marches d'escalier)
   if (def.overlay) L.polyline(pts, { color: def.overlay.color, weight: def.overlay.weight * scale, dashArray: def.overlay.dash, lineCap: 'butt', interactive: inter }).addTo(g);
   const n = pts.length;
+  if (def.midArrows) {
+    // petites flèches au milieu des tronçons, pour lire le sens du trajet
+    for (let i = 1; i < n; i++) {
+      const a = L.latLng(pts[i - 1]);
+      const b = L.latLng(pts[i]);
+      headMarker(L.latLng((a.lat + b.lat) / 2, (a.lng + b.lng) / 2), bearing(a, b), def.color, Math.round(16 * scale), inter).addTo(g);
+    }
+  }
   const hs = Math.round((def.kind === 'distance' ? 16 : 20) * scale);
   if (def.arrowEnd) headMarker(pts[n - 1], bearing(pts[n - 2], pts[n - 1]), def.color, hs, inter).addTo(g);
   if (def.arrowStart) headMarker(pts[0], bearing(pts[1], pts[0]), def.color, hs, inter).addTo(g);

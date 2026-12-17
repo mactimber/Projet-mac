@@ -7,8 +7,11 @@
 import { wgs84ToLV95, lv95ToWgs84 } from './swiss.js';
 import { SYMBOL_BY_KIND } from './symbols.js';
 
+// ordre fixe : les anciens QR codes imprimés restent lisibles (on ajoute seulement à la fin)
 const KINDS = ['heli', 'point_t', 'vehicule', 'barriere_bois', 'passerelle', 'escalier', 'caisson', 'mur', 'rigole', 'mobilier',
-  'panneau', 'ouvrage', 'depot_mat', 'zone', 'circulation', 'distance', 'triopan', 'bache', 'barriere', 'texte'];
+  'panneau', 'ouvrage', 'depot_mat', 'zone', 'circulation', 'distance', 'triopan', 'bache', 'barriere', 'texte',
+  'acces_t', 'helico', 'couvert', 'trois_lattes', 'sentinelle', 'rubalise', 'element_proteger', 'arbre_dangereux',
+  'electrique', 'roulotte', 'camion_grue', 'nacelle', 'chemin_utilise', 'annotation'];
 
 const b64url = {
   enc: (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
@@ -98,7 +101,8 @@ export async function readPlan(hash) {
       const [lat, lng] = ll(e[1], e[2]);
       const s = { kind, lat, lng };
       let i = 3;
-      if (def.mode === 'wedge' || def.mode === 'orient') s.angle = e[i++];
+      // anciens liens : une bâche était un symbole sans angle (le champ suivant est alors son texte)
+      if ((def.mode === 'wedge' || def.mode === 'orient') && typeof e[i] === 'number') s.angle = e[i++];
       if (e[i] != null) s.text = e[i];
       symbols.push(s);
     }

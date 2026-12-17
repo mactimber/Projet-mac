@@ -1,4 +1,4 @@
-// Symboles du plan de chantier de construction (ouvrages, accès, secours).
+// Symboles du plan de chantier de construction, d'après les plans utilisés sur le terrain.
 //
 // mode :
 //   'point' : un toucher
@@ -13,6 +13,13 @@ export const ZONE_COLORS = ['#1565c0', '#e65100', '#7b1fa2', '#2e7d32', '#c62828
 
 /** Dessins SVG des symboles ponctuels : [largeur, hauteur, contenu] (unités du viewBox). */
 const POINT_SVG = {
+  caisson: [40, 40, '<g fill="#8d6e63" stroke="#3e2723" stroke-width="1.5"><rect x="3" y="7" width="34" height="6" rx="2"/><rect x="3" y="27" width="34" height="6" rx="2"/><rect x="7" y="3" width="6" height="34" rx="2"/><rect x="27" y="3" width="6" height="34" rx="2"/></g>'],
+  mobilier: [40, 40, '<g stroke="#3e2723" stroke-width="1.5"><rect x="3" y="11" width="34" height="7" rx="2" fill="#a1887f"/><rect x="3" y="21" width="34" height="6" rx="2" fill="#a1887f"/></g><path d="M8 27v10M32 27v10" stroke="#3e2723" stroke-width="3"/>'],
+  panneau: [40, 40, '<path d="M20 22v16" stroke="#3e2723" stroke-width="3"/><rect x="4" y="3" width="32" height="20" rx="2" fill="#2e7d32" stroke="#fff" stroke-width="1.5"/><path d="M9 10h22M9 16h15" stroke="#fff" stroke-width="2"/>'],
+  ouvrage: [40, 40, '<rect x="2" y="2" width="36" height="36" rx="8" fill="#ef6c00"/><path d="M12 30L23 19" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M17 12l7-5 9 9-5 7z" fill="#fff"/>'],
+  depot_mat: [40, 40, '<rect x="5" y="8" width="30" height="22" fill="#d7a35f" stroke="#5d4037" stroke-width="2"/><path d="M5 19h30M20 8v22" stroke="#5d4037" stroke-width="2"/><path d="M5 34h30" stroke="#5d4037" stroke-width="3"/>'],
+  // Couvert vu d'en haut : toit à quatre pans (faîte au milieu), poteaux aux coins
+  couvert: [60, 40, '<rect x="3" y="4" width="54" height="32" rx="1.5" fill="#d7ccc8" stroke="#3e2723" stroke-width="2.5"/><path d="M3 4L19 20L3 36M57 4L41 20L57 36M19 20H41" stroke="#3e2723" stroke-width="2"/><g fill="#3e2723"><rect x="1.5" y="2.5" width="5" height="5"/><rect x="53.5" y="2.5" width="5" height="5"/><rect x="1.5" y="32.5" width="5" height="5"/><rect x="53.5" y="32.5" width="5" height="5"/></g>'],
   heli: [40, 40, `<circle cx="20" cy="20" r="17.5" fill="${RED}" stroke="#111" stroke-width="2.5"/><path d="M12.5 10h4.6v7.6h5.8V10h4.6v20h-4.6v-8.1h-5.8V30h-4.6z" fill="#111"/>`],
   point_t: [40, 40, '<circle cx="20" cy="20" r="17.5" fill="#3fa9e0" stroke="#111" stroke-width="2.5"/><path d="M10.5 10h19v5h-7v15h-5V15h-7z" fill="#111"/>'],
   vehicule: [80, 40, `<rect x="3" y="4" width="32" height="32" rx="4" fill="#1e63c4" stroke="#fff" stroke-width="1.5"/>
@@ -43,11 +50,50 @@ const POINT_SVG = {
   // Trois triangles bruns identiques, emboîtés en zigzag (▶ ◀ ▶)
   pile: [60, 32, `<g fill="#4e3418" stroke="#111" stroke-width="1.3" stroke-linejoin="round">
     <path d="M2 1L58 3.5L2 13Z"/><path d="M58 6L58 26L4 16Z"/><path d="M2 19L58 28.5L2 31Z"/></g>`],
-  caisson: [40, 40, '<g fill="#8d6e63" stroke="#3e2723" stroke-width="1.5"><rect x="3" y="7" width="34" height="6" rx="2"/><rect x="3" y="27" width="34" height="6" rx="2"/><rect x="7" y="3" width="6" height="34" rx="2"/><rect x="27" y="3" width="6" height="34" rx="2"/></g>'],
-  mobilier: [40, 40, '<g stroke="#3e2723" stroke-width="1.5"><rect x="3" y="11" width="34" height="7" rx="2" fill="#a1887f"/><rect x="3" y="21" width="34" height="6" rx="2" fill="#a1887f"/></g><path d="M8 27v10M32 27v10" stroke="#3e2723" stroke-width="3"/>'],
-  panneau: [40, 40, '<path d="M20 22v16" stroke="#3e2723" stroke-width="3"/><rect x="4" y="3" width="32" height="20" rx="2" fill="#2e7d32" stroke="#fff" stroke-width="1.5"/><path d="M9 10h22M9 16h15" stroke="#fff" stroke-width="2"/>'],
-  ouvrage: [40, 40, '<rect x="2" y="2" width="36" height="36" rx="8" fill="#ef6c00"/><path d="M12 30L23 19" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M17 12l7-5 9 9-5 7z" fill="#fff"/>'],
-  depot_mat: [40, 40, '<rect x="5" y="8" width="30" height="22" fill="#d7a35f" stroke="#5d4037" stroke-width="2"/><path d="M5 19h30M20 8v22" stroke="#5d4037" stroke-width="2"/><path d="M5 34h30" stroke="#5d4037" stroke-width="3"/>'],
+  // Arbre à démonter : sapin vert, tronçons marqués en rouge
+  arbre_demonter: [40, 40, `<circle cx="20" cy="20" r="18" fill="#fff" stroke="#111" stroke-width="2"/>
+    <path d="M20 4.5L29.5 17H24.5L31.5 27.5H8.5L15.5 17H10.5Z" fill="#2e7d32" stroke="#0b4f1a" stroke-width="1" stroke-linejoin="round"/>
+    <rect x="18" y="27.5" width="4" height="7" fill="#6d4c2f"/>
+    <path d="M7.5 12.5H32.5M6 21.5H34" stroke="${RED}" stroke-width="2.4" stroke-dasharray="3.5 2"/>`],
+  // Arbre dangereux : arbre sec, cercle rouge et point d'exclamation
+  arbre_dangereux: [40, 40, `<circle cx="20" cy="20" r="17.5" fill="#fff" stroke="${RED}" stroke-width="3"/>
+    <path d="M18 34V10M18 21L11 14M18 17L24 11M18 26L25 21M11 14L9 10.5M24 11L26.5 8" stroke="#5d4037" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+    <circle cx="30.5" cy="30.5" r="7" fill="${RED}" stroke="#fff" stroke-width="1.5"/>
+    <rect x="29.4" y="25.8" width="2.2" height="5.6" rx="1" fill="#fff"/><circle cx="30.5" cy="34" r="1.3" fill="#fff"/>`],
+  // Arbre à tailler : feuillu, branche latérale coupée (trait rouge)
+  arbre_tailler: [40, 40, `<circle cx="20" cy="20" r="18" fill="#fff" stroke="#111" stroke-width="2"/>
+    <rect x="14.6" y="20" width="3.8" height="14.5" fill="#6d4c2f"/>
+    <path d="M17 25.5L29.5 18.5" stroke="#6d4c2f" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="16.5" cy="14" r="9" fill="#43a047" stroke="#1b5e20" stroke-width="1"/>
+    <circle cx="31" cy="17.5" r="3.6" fill="#43a047" stroke="#1b5e20" stroke-width="1"/>
+    <path d="M21.2 18.6L25.4 26.8" stroke="${RED}" stroke-width="2.6" stroke-linecap="round"/>`],
+  // Roulotte de chantier (vue de dessus, beige)
+  roulotte: [56, 26, `<rect x="2" y="2" width="52" height="22" rx="1.5" fill="#f7f1e3" stroke="#6b6b6b" stroke-width="2"/>
+    <path d="M2 2L18 13H38L54 2M2 24L18 13M54 24L38 13" fill="none" stroke="#9a9a9a" stroke-width="1.6"/>`],
+  // Câble-grue mobile (camion avec mât)
+  cable_mobile: [40, 40, `<rect x="4" y="14" width="13" height="13" rx="1.5" fill="#111" stroke="#fff" stroke-width="1.2"/>
+    <path d="M17 20.5L33 7M17 20.5H34M17 20.5L33 34" stroke="#111" stroke-width="1.8"/>
+    <circle cx="33.5" cy="7" r="3" fill="#111" stroke="#fff" stroke-width="1"/><circle cx="34.5" cy="20.5" r="3" fill="#111" stroke="#fff" stroke-width="1"/><circle cx="33.5" cy="34" r="3" fill="#111" stroke="#fff" stroke-width="1"/>`],
+  // Support de câble-grue (chevalet)
+  cable_support: [40, 40, `<path d="M20 7L9 34M20 7L31 34M20 7V30" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+    <path d="M20 7L9 34M20 7L31 34M20 7V30" stroke="#111" stroke-width="2.4" stroke-linecap="round"/><circle cx="20" cy="7" r="3" fill="#111"/>`],
+  // Ancrage de câble-grue
+  cable_ancrage: [40, 40, `<circle cx="20" cy="20" r="14" fill="#6d4c2f" stroke="#111" stroke-width="2.5"/><circle cx="20" cy="20" r="5" fill="none" stroke="#fff" stroke-width="2.4"/>`],
+  // Arbre-habitat à conserver (feuillu, bande blanche « H »)
+  arbre_habitat: [40, 40, `<circle cx="20" cy="20" r="18" fill="#fff" stroke="#2e7d32" stroke-width="2.5"/>
+    <rect x="18" y="21" width="4" height="13" fill="#6d4c2f"/><circle cx="20" cy="15" r="10" fill="#43a047" stroke="#1b5e20" stroke-width="1"/>
+    <text x="20" y="19.5" font-size="11" font-weight="700" text-anchor="middle" font-family="Arial,sans-serif" fill="#fff">H</text>`],
+  // Annotation (A dans un rond noir, texte à côté)
+  annotation: [40, 40, '<circle cx="20" cy="20" r="15" fill="#111"/><text x="20" y="26" font-size="17" font-weight="700" text-anchor="middle" font-family="Arial,sans-serif" fill="#fff">A</text>'],
+  // Élément à protéger : losange orange bordé de noir avec « ! » (différent du triopan)
+  element_proteger: [40, 40, `<path d="M20 2.5L37.5 20L20 37.5L2.5 20Z" fill="#f39200" stroke="#111" stroke-width="2.6" stroke-linejoin="round"/>
+    <rect x="18" y="10" width="4" height="15" rx="1.4" fill="#111"/><circle cx="20" cy="29.5" r="2.5" fill="#111"/>`],
+  // Sentinelle (poste de garde) : personnage en gilet orange, bras levé
+  sentinelle: [40, 40, `<circle cx="20" cy="20" r="18" fill="#fff" stroke="#e31e24" stroke-width="2.5"/>
+    <circle cx="18" cy="9.5" r="3.6" fill="#111"/>
+    <path d="M13.5 15.5h9l1.2 10h-11.4z" fill="#f39200" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M14.5 25.5L13 33.5M21.5 25.5L23 33.5" stroke="#111" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M22.5 16.5L28 9.5" stroke="#111" stroke-width="2.4" stroke-linecap="round"/><path d="M13.5 16.5L10 23" stroke="#111" stroke-width="2.4" stroke-linecap="round"/>`],
   depot: [70, 16, `<rect x="1" y="1" width="68" height="14" fill="#4e3418" stroke="#111" stroke-width="1.5"/>${[6, 11, 16, 21, 26, 31, 36, 41, 46, 51, 56, 61, 66].map((x) => `<path d="M${x} 2.5V13.5" stroke="#111" stroke-width="1.7"/>`).join('')}`],
 };
 
@@ -56,13 +102,15 @@ const debutIcon = (color) => `<path d="M14 26L31 9" stroke="#111" stroke-width="
 export const WEDGE_SVG = '<path d="M20 1.5L27 37H13Z" fill="#1f9a3a" stroke="#0b4f1a" stroke-width="1.5" stroke-linejoin="round"/>';
 
 const DESC = 'Description de l\'ouvrage (facultatif, ex. « Barrière 12 m, 2 lisses ») :';
+export const DESC_PROMPT = DESC;
 
 export const SYMBOLS = [
   // --- Ouvrages à construire (description, photos et longueur dans la fiche)
   { kind: 'barriere_bois', group: 'Ouvrages', ouvrage: true, label: 'Barrière', mode: 'line', color: '#6d4c41', weight: 3, overlay: { color: '#3e2723', weight: 9, dash: '2 12' }, hint: 'Touchez les points de la barrière, puis « Terminer ».' },
   { kind: 'passerelle', group: 'Ouvrages', ouvrage: true, label: 'Passerelle', mode: 'line', color: '#c8a27a', weight: 8, outline: '#4e342e', hint: 'Touchez le début puis la fin de la passerelle, puis « Terminer ».' },
   { kind: 'escalier', group: 'Ouvrages', ouvrage: true, label: 'Escalier', mode: 'line', color: '#4e342e', weight: 10, overlay: { color: '#e0d6cf', weight: 10, dash: '3 5' }, hint: 'Touchez le bas puis le haut de l\'escalier, puis « Terminer ».' },
-  { kind: 'caisson', group: 'Ouvrages', ouvrage: true, label: 'Caisson', mode: 'orient', askText: '', hint: 'Touchez le caisson, puis le sens de sa longueur.' },
+  { kind: 'couvert', group: 'Ouvrages', ouvrage: true, label: 'Couvert', mode: 'orient', askText: '', hint: 'Touchez l\'emplacement du couvert, puis tournez la poignée ⟳ ; réglez sa taille en le touchant.' },
+  { kind: 'caisson', group: 'Ouvrages', ouvrage: true, label: 'Caisson', mode: 'orient', askText: '', hint: 'Touchez le caisson, puis tournez la poignée ⟳ pour le sens de sa longueur.' },
   { kind: 'mur', group: 'Ouvrages', ouvrage: true, label: 'Mur / soutènement', mode: 'line', color: '#616161', weight: 7, hint: 'Touchez les points du mur, puis « Terminer ».' },
   { kind: 'rigole', group: 'Ouvrages', ouvrage: true, label: 'Rigole / drainage', mode: 'line', color: '#1e88e5', weight: 3, arrowEnd: true, hint: 'Touchez les points de la rigole (dans le sens de l\'eau), puis « Terminer ».' },
   { kind: 'mobilier', group: 'Ouvrages', ouvrage: true, label: 'Banc / table', mode: 'point', askText: '', hint: 'Touchez l\'emplacement du banc ou de la table.' },
@@ -72,17 +120,30 @@ export const SYMBOLS = [
   { kind: 'heli', group: 'Secours', label: 'Sauvetage hélico (H)', mode: 'point', unique: true, coordLabel: true, hint: 'Touchez la place pour le sauvetage hélicoptère.' },
   { kind: 'point_t', group: 'Secours', label: 'Sauvetage terrestre (T)', mode: 'point', unique: true, coordLabel: true, hint: 'Touchez le point de rencontre avec l\'ambulance.' },
   { kind: 'vehicule', group: 'Secours', label: 'Véhicule + pharmacie', mode: 'point', hint: 'Touchez l\'emplacement du véhicule et de la pharmacie.' },
-  // --- Chantier
+  { kind: 'acces_t', group: 'Secours', label: 'Accès au point T (route)', mode: 'line', color: '#1a8fd0', outline: '#fff', weight: 4, dash: '10 7', arrowEnd: true, midArrows: true, hint: 'Suivez la route du chantier jusqu\'au point T (dézoomez si besoin), puis « Terminer ».' },
+  { kind: 'helico', group: 'Secours', label: 'Place hélicoptère', mode: 'point', hint: 'Touchez la place de l\'hélicoptère.' },
+  // --- Chantier (installations, engins, dangers)
   { kind: 'depot_mat', group: 'Chantier', label: 'Dépôt matériel', mode: 'point', askText: '', hint: 'Touchez l\'emplacement du dépôt de matériel.' },
+  { kind: 'roulotte', group: 'Chantier', label: 'Roulotte / cabane de chantier', mode: 'orient', askText: '', hint: 'Touchez l\'emplacement, puis tournez la poignée ⟳.' },
+  { kind: 'camion_grue', group: 'Chantier', label: 'Camion-grue', mode: 'point', hint: 'Touchez l\'emplacement du camion-grue.' },
+  { kind: 'nacelle', group: 'Chantier', label: 'Nacelle', mode: 'point', hint: 'Touchez l\'emplacement de la nacelle.' },
+  { kind: 'element_proteger', group: 'Chantier', label: 'Élément à protéger', mode: 'point', askText: '', hint: 'Touchez l\'élément à protéger ; touchez-le ensuite pour écrire ce que c\'est.' },
+  { kind: 'arbre_dangereux', group: 'Chantier', label: 'Arbre dangereux', mode: 'point', askText: '', hint: 'Touchez l\'arbre dangereux.' },
   { kind: 'zone', group: 'Chantier', label: 'Zone (à nommer)', mode: 'zone', hint: 'Touchez les coins de la zone, puis « Terminer ».' },
+  { kind: 'chemin_utilise', group: 'Chantier', label: 'Chemin / piste utilisé', mode: 'line', color: '#4f6475', weight: 3, hint: 'Touchez les points du chemin, puis « Terminer ».' },
   { kind: 'circulation', group: 'Chantier', label: 'Flèche (accès)', mode: 'line', color: RED, weight: 4, arrowEnd: true, hint: 'Touchez les points du trajet, puis « Terminer ».' },
+  { kind: 'electrique', group: 'Chantier', label: 'Ligne électrique', mode: 'line', color: '#111', weight: 3, lineLabel: 'Ligne électrique', hint: 'Touchez les pylônes un par un, puis « Terminer ».' },
   { kind: 'distance', group: 'Chantier', label: 'Distance (cote)', mode: 'line', maxPts: 2, color: '#f39200', weight: 3, arrowEnd: true, arrowStart: true, measure: true, hint: 'Touchez le début puis la fin de la mesure.' },
-  { kind: 'triopan', group: 'Chantier', label: 'Triopan', mode: 'point', hint: 'Touchez l\'emplacement du Triopan.' },
-  { kind: 'bache', group: 'Chantier', label: 'Route fermée', mode: 'point', askText: '', hint: 'Touchez l\'endroit de la fermeture.' },
-  { kind: 'barriere', group: 'Chantier', label: 'Barrière de route', mode: 'point', hint: 'Touchez l\'emplacement de la barrière.' },
-  { kind: 'texte', group: 'Chantier', label: 'Texte', mode: 'point', askText: '', hint: 'Touchez la carte pour placer un texte.' },
+  { kind: 'annotation', group: 'Chantier', label: 'Annotation', mode: 'point', askText: '', hint: 'Touchez la carte ; touchez ensuite l\'annotation pour écrire son texte.' },
+  // --- Signalisation
+  { kind: 'triopan', group: 'Signalisation', label: 'Triopan', mode: 'point', hint: 'Touchez l\'emplacement du Triopan.' },
+  { kind: 'trois_lattes', group: 'Signalisation', label: 'Trois lattes', mode: 'point', hint: 'Touchez l\'emplacement des trois lattes.' },
+  { kind: 'sentinelle', group: 'Signalisation', label: 'Sentinelle', mode: 'point', askText: '', hint: 'Touchez le poste de la sentinelle (pour un nom ou une radio, touchez-la ensuite).' },
+  { kind: 'barriere', group: 'Signalisation', label: 'Barrière de route', mode: 'point', hint: 'Touchez l\'emplacement de la barrière.' },
+  { kind: 'bache', group: 'Signalisation', label: 'Route fermée', mode: 'orient', askText: '', hint: 'Touchez l\'endroit de la fermeture (bâche), puis tournez la poignée ⟳.' },
+  { kind: 'rubalise', group: 'Signalisation', label: 'Rubalise', mode: 'line', color: '#e31e24', outline: '#fff', weight: 4, dash: '9 7', hint: 'Touchez les points de la rubalise, puis « Terminer ».' },
+  { kind: 'texte', group: 'Signalisation', label: 'Texte', mode: 'point', askText: '', hint: 'Touchez la carte pour placer un texte.' },
 ];
-export const DESC_PROMPT = DESC;
 
 export const SYMBOL_BY_KIND = Object.fromEntries(SYMBOLS.map((s) => [s.kind, s]));
 export const GROUPS = [...new Set(SYMBOLS.map((s) => s.group))];
@@ -91,7 +152,7 @@ function lineIcon(def) {
   const d = 'M5 33L35 7';
   let s = '';
   if (def.outline) s += `<path d="${d}" stroke="${def.outline}" stroke-width="${def.weight + 3}" stroke-linecap="round"/>`;
-  s += `<path d="${d}" stroke="${def.color}" stroke-width="${def.weight}" stroke-linecap="round"/>`;
+  s += `<path d="${d}" stroke="${def.color}" stroke-width="${def.weight}" stroke-linecap="round"${def.dash ? ' stroke-dasharray="6 4"' : ''}/>`;
   if (def.arrowEnd) s += `<path d="M38 4l-11 3.5 7.5 7.5z" fill="${def.color}"/>`;
   if (def.arrowStart) s += `<path d="M2 36l11-3.5-7.5-7.5z" fill="${def.color}"/>`;
   if (def.overlay) s += `<path d="${d}" stroke="${def.overlay.color}" stroke-width="${def.overlay.weight}" stroke-dasharray="${def.overlay.dash}"/>`;
@@ -107,7 +168,10 @@ export function symbolArt(kind) {
   if (def.mode === 'wedge') return [40, 40, WEDGE_SVG];
   if (def.mode === 'arrow') return [40, 40, debutIcon(def.color)];
   if (def.mode === 'line') return lineIcon(def);
-  if (def.mode === 'zone') return [40, 40, `<path d="M5 12L22 4L36 14L32 34L9 31Z" fill="${ZONE_COLORS[0]}" fill-opacity=".22" stroke="${ZONE_COLORS[0]}" stroke-width="2.5" stroke-dasharray="5 3" stroke-linejoin="round"/><rect x="10" y="15" width="20" height="9" rx="1.5" fill="#fff" stroke="${ZONE_COLORS[0]}" stroke-width="1.5"/>`];
+  if (def.mode === 'zone') {
+    const zc = def.zoneColor || ZONE_COLORS[0];
+    return [40, 40, `<path d="M5 12L22 4L36 14L32 34L9 31Z" fill="${zc}" fill-opacity=".22" stroke="${zc}" stroke-width="2.5" stroke-dasharray="5 3" stroke-linejoin="round"/><rect x="10" y="15" width="20" height="9" rx="1.5" fill="#fff" stroke="${zc}" stroke-width="1.5"/>`];
+  }
   if (kind === 'texte') return [40, 40, '<rect x="3" y="8" width="34" height="24" fill="#fff" stroke="#111" stroke-width="2.5"/><path d="M9 15h22M9 21h22M9 27h14" stroke="#111" stroke-width="2.4"/>'];
   return [40, 40, ''];
 }
@@ -121,7 +185,7 @@ export function symbolSvg(kind, height = 36) {
 
 /** Taille d'affichage sur la carte (hauteur en px). */
 export function mapHeight(kind) {
-  return { trois_lattes: 44, bache: 26, barriere: 22, helico: 26, vehicule: 30, pile: 28, depot: 14, caisson: 30 }[kind] || 30;
+  return { couvert: 34, caisson: 30, trois_lattes: 44, bache: 26, barriere: 22, helico: 26, vehicule: 30, pile: 28, depot: 14, roulotte: 20, cable_ancrage: 22, cable_mobile: 44, annotation: 24 }[kind] || 30;
 }
 
 /** Tête de flèche pointant vers le haut. */
