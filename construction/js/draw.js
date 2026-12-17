@@ -138,6 +138,38 @@ function orientIcon(s, scale = 1) {
  * @param {object} s { kind, lat, lng, angle?, lat2?, lng2?, pts?, text? }
  * @param {object} opt { interactive, draggable, scale }
  */
+/** Étiquettes des ouvrages en ligne : longueur et pente affichables ou non (réglage du chantier). */
+let ETIQ = { long: true, pente: true };
+export function setEtiquettes(e) { ETIQ = { long: e?.long !== false, pente: e?.pente !== false }; }
+
+/** Coins d'un rectangle de L × l m centré en (lat, lng), grand côté orienté selon « angle » (cap en degrés). */
+export function coinsRect(lat, lng, L_, l_, angle) {
+  const a = (angle * Math.PI) / 180;
+  const ux = Math.sin(a), uy = Math.cos(a); // grand côté (est, nord)
+  const vx = Math.cos(a), vy = -Math.sin(a); // petit côté
+  const deg = (Math.PI / 180) * 6371008.8, k = Math.cos((lat * Math.PI) / 180);
+  return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => {
+    const e = (i * L_ * ux + j * l_ * vx) / 2, n = (i * L_ * uy + j * l_ * vy) / 2;
+    return [lat + n / deg, lng + e / (deg * k)];
+  });
+}
+const fmtM = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+export const dimTxt = (d) => `${fmtM(d[0])} × ${fmtM(d[1])} m`;
+
+/** Couvert à construire dessiné à sa vraie taille (plan : toiture en traitillé, faîte, poteaux d'angle). */
+function couvertLayer(s, inter) {
+  const g = L.featureGroup();
+  const [L_, l_] = s.dim;
+  const c = coinsRect(s.lat, s.lng, L_, l_, s.angle ?? 90);
+  L.polygon(c, { color: '#6d4c41', weight: 2.5, dashArray: '6 4', fillColor: '#efe3d3', fillOpacity: 0.6, interactive: inter }).addTo(g);
+  const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  L.polyline([mid(c[0], c[1]), mid(c[2], c[3])], { color: '#3e2723', weight: 1.5, interactive: false }).addTo(g);
+  c.forEach((p) => L.circleMarker(p, { radius: 3, color: '#3e2723', weight: 1, fillColor: '#3e2723', fillOpacity: 1, interactive: false }).addTo(g));
+  const parts = [s.text ? esc(s.text) : '', ETIQ.long ? `<b>${esc(dimTxt(s.dim))}</b>` : ''].filter(Boolean);
+  if (parts.length) labelMarker([s.lat, s.lng], parts.join(' · '), 'tag-ouvrage', inter).addTo(g);
+  return g;
+}
+
 export function symbolLayer(s, opt = {}) {
   const def = SYMBOL_BY_KIND[s.kind];
   if (!def) return null;
@@ -153,6 +185,8 @@ export function symbolLayer(s, opt = {}) {
       zIndexOffset: def.coordLabel ? 1000 : 0,
     });
   }
+
+  if (s.dim && def.mode === 'orient') return couvertLayer(s, inter);
 
   if (def.mode === 'orient') {
     return L.marker([s.lat, s.lng], { icon: orientIcon(s, scale), draggable: !!opt.draggable, interactive: inter, keyboard: false });
@@ -215,10 +249,10 @@ export function symbolLayer(s, opt = {}) {
   }
   if (def.measure) labelMarker(midPoint(pts), esc(fmtLen(lengthOf(pts))), 'tag-dist', inter).addTo(g);
   else if (def.ouvrage) {
-    // Ouvrage en ligne : description + longueur mesurée (ex. « Barrière bois · 24 m »)
+    // Ouvrage en ligne : description, longueur et pente selon les réglages (ex. « Barrière bois · 24 m · ↗ 2 m »)
     const dzt = denivTxt(s);
-    const len = `<b>${esc(fmtLen(lengthOf(pts)))}</b>${dzt ? ` · ${esc(dzt.split(' · ')[0])}` : ''}`;
-    labelMarker(midPoint(pts), s.text ? `${esc(s.text)} · ${len}` : len, 'tag-ouvrage', inter).addTo(g);
+    const parts = [s.text ? esc(s.text) : '', ETIQ.long ? `<b>${esc(fmtLen(lengthOf(pts)))}</b>` : '', ETIQ.pente && dzt ? esc(dzt.split(' · ')[0]) : ''].filter(Boolean);
+    if (parts.length) labelMarker(midPoint(pts), parts.join(' · '), 'tag-ouvrage', inter).addTo(g);
   } else if (s.text) labelMarker(midPoint(pts), esc(s.text), 'tag-ouvrage', inter).addTo(g);
   return g;
 }

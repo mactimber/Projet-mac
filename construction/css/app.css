@@ -895,3 +895,8 @@ body.viewer #map { bottom: 0; }
 .iv-add { margin: 4px 0 2px; }
 .f-checks-4 + .f-dt { margin-top: 6px; }
 @media print { .f-iv .no-print, .iv-add { display: none !important; } }
+
+/* Réglage des étiquettes (longueurs, pentes) dans la feuille des ouvrages */
+.etiq-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 13px; color: var(--muted); margin: -2px 0 8px; }
+.etiq-row label { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
+.etiq-row input { width: 18px; height: 18px; }

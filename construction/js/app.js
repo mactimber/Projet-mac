@@ -3,7 +3,7 @@
 
 import { db, newChantier, uid } from './db.js';
 import { SYMBOLS, SYMBOL_BY_KIND, GROUPS, ZONE_COLORS, DESC_PROMPT, symbolSvg } from './symbols.js';
-import { symbolLayer, esc, bearing, lengthOf, fmtLen, denivTxt, cleExtremites, PARCEL_STYLE, PARCEL_STYLE_OUTLINE } from './draw.js';
+import { symbolLayer, esc, bearing, lengthOf, fmtLen, denivTxt, cleExtremites, setEtiquettes, dimTxt, PARCEL_STYLE, PARCEL_STYLE_OUTLINE } from './draw.js';
 import { renderFiche, closeFicheMap, getResponsables, setResponsables } from './fiche.js';
 import { lookupPlace } from './place.js';
 import { readPlan } from './share.js';
@@ -325,6 +325,7 @@ function migrate(c) {
 async function openChantier(c) {
   if (chantier) await saveNow();
   chantier = migrate(c);
+  setEtiquettes(chantier.etiquettes);
   chantier.info ||= {};
   chantier.symbols ||= [];
   localStorage.setItem(ACTIVE, chantier.id);
@@ -404,14 +405,15 @@ function drawSymbols() {
 
 function symbolPopup(s, latlng) {
   const def = SYMBOL_BY_KIND[s.kind];
-  const movable = ['point', 'wedge', 'orient'].includes(def.mode);
+  const movable = ['point', 'wedge', 'orient'].includes(def.mode) && !s.dim;
   const div = document.createElement('div');
   div.className = 'sym-popup';
   div.innerHTML = `<div class="sp-head">${symbolSvg(s.kind, 26)} <b>${esc(def.label)}</b></div>
     ${movable ? `<div class="sp-coord">${formatLV95(s.lat, s.lng)}${s.alt ? ` · ${Math.round(s.alt)} m` : ''}</div>` : ''}
     ${s.kind === 'heli' && s.manual && chantier.parcel ? '<button type="button" data-a="center">Remettre au milieu de la zone</button>' : ''}
-    ${ROTATIFS.includes(def.mode) ? '<button type="button" data-a="rotate">Changer la direction</button>' : ''}
+    ${ROTATIFS.includes(def.mode) && !s.dim ? '<button type="button" data-a="rotate">Changer la direction</button>' : ''}
     ${def.ouvrage ? `<div class="sp-desc">${esc(s.text || 'Sans description')}${s.pts ? ` · ${fmtLen(lengthOf(s.pts))}` : ''}</div>
+      ${s.dim ? `<div class="sp-coord">${dimTxt(s.dim)} · ${String(Math.round(s.dim[0] * s.dim[1] * 10) / 10).replace('.', ',')} m²</div><button type="button" data-a="dim">Changer les dimensions</button>` : ''}
       ${s.pts ? `<div class="sp-coord sp-dz" data-id="${s.id}">${denivTxt(s) || (navigator.onLine === false ? 'Dénivelé : connexion nécessaire' : 'Dénivelé : calcul…')}</div>` : ''}
       ${(s.photos || []).length ? `<div class="sp-photos">${s.photos.map((ph, i) => `<img src="${ph}" alt="Photo ${i + 1}" data-ph="${i}">`).join('')}</div>` : ''}
       <button type="button" data-a="text">${s.text ? 'Modifier la description' : 'Ajouter une description'}</button>
@@ -420,8 +422,8 @@ function symbolPopup(s, latlng) {
     : (def.mode === 'point' || def.mode === 'orient' || def.mode === 'line') && !def.coordLabel && !def.measure ? `<button type="button" data-a="text">${s.text ? 'Modifier le texte' : 'Ajouter un texte'}</button>` : ''}
     ${def.mode === 'zone' ? `<div class="sp-coord">${esc(s.text || '')} · ${formatArea(polygonArea(L.polygon(s.pts))).split(' (')[0]}</div><button type="button" data-a="text">Renommer</button><button type="button" data-a="color">Changer la couleur</button>` : ''}
     ${movable ? '<p class="sp-hint">Pour déplacer : glissez le symbole.</p>' : ''}
-    ${def.mode === 'line' && s.pts ? '<button type="button" data-a="move">↔ Déplacer / tourner</button>' : ''}
-    <div class="sp-size"><span>Taille</span><button type="button" data-t="-1" aria-label="Plus petit">−</button><b>${Math.round((s.size || 1) * 100)} %</b><button type="button" data-t="1" aria-label="Plus grand">+</button></div>
+    ${(def.mode === 'line' && s.pts) || s.dim ? '<button type="button" data-a="move">↔ Déplacer / tourner</button>' : ''}
+    ${s.dim ? '' : `<div class="sp-size"><span>Taille</span><button type="button" data-t="-1" aria-label="Plus petit">−</button><b>${Math.round((s.size || 1) * 100)} %</b><button type="button" data-t="1" aria-label="Plus grand">+</button></div>`}
     <button type="button" data-a="del" class="danger">Supprimer</button>`;
   const pop = L.popup({ autoPan: true }).setLatLng(movable ? [s.lat, s.lng] : latlng).setContent(div).openOn(map);
   const act = (name, fn) => div.querySelector(`[data-a=${name}]`)?.addEventListener('click', () => {
@@ -465,6 +467,10 @@ function symbolPopup(s, latlng) {
   div.querySelector('[data-a=move]')?.addEventListener('click', () => {
     map.closePopup(pop);
     startMove(s);
+  });
+  act('dim', () => {
+    const d = lireDim(prompt('Dimensions en mètres (longueur × largeur) :', s.dim.join(' × ').replace(/\./g, ',')));
+    if (d) s.dim = d;
   });
   act('len', () => {
     // garde le début et la direction, étire ou raccourcit toute la ligne
@@ -782,11 +788,20 @@ map.on('zoomend', drawRotate);
 function renderSymbolSheet() {
   $('#sheet-body').innerHTML = `
     <div class="sheet-headrow"><h2>2. Placer les ouvrages</h2><button type="button" class="sheet-toggle" id="sheet-toggle"></button></div>
+    <div class="etiq-row"><span>Afficher sur la carte :</span>
+      <label><input type="checkbox" id="et-long" ${chantier.etiquettes?.long === false ? '' : 'checked'}> longueurs</label>
+      <label><input type="checkbox" id="et-pente" ${chantier.etiquettes?.pente === false ? '' : 'checked'}> pentes</label></div>
     ${GROUPS.map((g) => `<h3 class="pal-title">${esc(g)}</h3><div class="palette">
       ${SYMBOLS.filter((s) => s.group === g).map((s) => `<button type="button" data-kind="${s.kind}">${symbolSvg(s.kind, 34)}<span>${esc(s.label)}</span></button>`).join('')}
     </div>`).join('')}
     <div class="big-actions"><button type="button" id="s-next" class="primary">Suivant : fiche chantier →</button></div>`;
   $$('.palette button').forEach((b) => b.addEventListener('click', () => startPlacing(b.dataset.kind)));
+  ['long', 'pente'].forEach((k) => $(`#et-${k}`).addEventListener('change', (e) => {
+    chantier.etiquettes = { ...(chantier.etiquettes || {}), [k]: e.target.checked };
+    setEtiquettes(chantier.etiquettes);
+    drawSymbols();
+    save();
+  }));
   $('#s-next').addEventListener('click', () => openFiche());
   // Feuille repliable : on garde la carte visible
   const appliquer = (r) => {
@@ -826,6 +841,13 @@ function pointAMetres(a, b, m) {
   return L.latLng(a.lat + (dy / d) * deg, a.lng + ((dx / d) * deg) / k);
 }
 
+/** « 6 x 4 », « 6×4 », « 6,5 * 4 » → [6.5, 4] (grand côté d'abord) ; null si non compris. */
+function lireDim(t) {
+  const m = String(t || '').replace(/,/g, '.').match(/(\d+(?:\.\d+)?)\s*(?:[x×*/]|\s)\s*(\d+(?:\.\d+)?)/i);
+  if (!m || !(+m[1] > 0) || !(+m[2] > 0)) return null;
+  return [Math.max(+m[1], +m[2]), Math.min(+m[1], +m[2])].map((v) => Math.round(v * 100) / 100);
+}
+
 function startPlacing(kind) {
   stopPlacing();
   const def = SYMBOL_BY_KIND[kind];
@@ -837,10 +859,18 @@ function startPlacing(kind) {
     len = lireMetres(r);
     if (r.trim() && !len) { toast('Longueur non comprise : dessin point par point'); }
   }
-  placing = { kind, pts: [], len };
+  // Couvert à construire : longueur × largeur pour le dessiner à sa vraie taille
+  let dim = null;
+  if (kind === 'couvert') {
+    const r = prompt('Couvert à construire : dimensions en mètres\n(longueur × largeur, ex. 6 × 4)\nLaisser vide pour le symbole simple.', '');
+    if (r === null) return;
+    dim = lireDim(r);
+    if (!dim && r.trim()) toast('Dimensions non comprises : symbole simple');
+  }
+  placing = { kind, pts: [], len, dim };
   map.getContainer().classList.add('placing');
   $('#sheet').hidden = true;
-  hint(len ? `${def.label} de ${String(len).replace('.', ',')} m : touchez le début, puis touchez dans la direction de l'ouvrage.` : def.hint, () => {
+  hint(dim ? `Couvert de ${dimTxt(dim)} : touchez son emplacement (le milieu).` : len ? `${def.label} de ${String(len).replace('.', ',')} m : touchez le début, puis touchez dans la direction de l'ouvrage.` : def.hint, () => {
     if (def.mode === 'line' && placing?.pts.length >= 2) finishLine();
     if (def.mode === 'zone' && placing?.pts.length >= 3) finishZone();
     backToPalette();
@@ -870,12 +900,14 @@ function endMove() {
   lineSel = null;
   rotGroup.clearLayers();
   hideHint();
-  if (s) { fetchDeniv(s); drawSymbols(); save(); }
+  if (s) { if (s.pts) fetchDeniv(s); drawSymbols(); save(); }
+  if (currentStep === 'symboles') backToPalette(); // retour à la liste des ouvrages
 }
 function drawLineEdit() {
   rotGroup.clearLayers();
   const s = lineSel;
   if (!s || !chantier?.symbols.includes(s)) { lineSel = null; return; }
+  if (s.dim) { drawRectEdit(s); return; }
   const c = centreLigne(s.pts);
   const cLL = map.unproject(c, Z_PROJ);
   const cPx = map.latLngToContainerPoint(cLL);
@@ -908,6 +940,27 @@ function drawLineEdit() {
     s.pts = base.pts.map((p) => unproj(L.point(c.x + (p.x - c.x) * co - (p.y - c.y) * si, c.y + (p.x - c.x) * si + (p.y - c.y) * co)));
     refreshLayer(s);
   });
+  const fin = () => { save(); drawSymbols(); drawLineEdit(); };
+  mv.on('dragend', fin);
+  rt.on('dragend', fin);
+  mv.on('click', (e) => L.DomEvent.stop(e));
+  rt.on('click', (e) => L.DomEvent.stop(e));
+}
+function drawRectEdit(s) {
+  const cLL = L.latLng(s.lat, s.lng);
+  const cPx = map.latLngToContainerPoint(cLL);
+  const mpp = cLL.distanceTo(map.containerPointToLatLng([cPx.x + 100, cPx.y])) / 100; // mètres par pixel
+  const R = Math.max(ROT_R, Math.min(170, Math.hypot(s.dim[0], s.dim[1]) / 2 / mpp + 26));
+  const a = ((s.angle ?? 90) * Math.PI) / 180;
+  L.circleMarker(cLL, { radius: R, color: '#1f9a3a', weight: 2, dashArray: '4 6', fill: false, interactive: false }).addTo(rotGroup);
+  const poignee = (pos, txt) => L.marker(pos, {
+    draggable: true, zIndexOffset: 3000, keyboard: false,
+    icon: L.divIcon({ className: 'rot-handle', html: `<div>${txt}</div>`, iconSize: [44, 44], iconAnchor: [22, 22] }),
+  }).addTo(rotGroup);
+  const mv = poignee(cLL, '✥');
+  const rt = poignee(map.containerPointToLatLng([cPx.x + R * Math.sin(a), cPx.y - R * Math.cos(a)]), '⟳');
+  mv.on('drag', () => { const ll = mv.getLatLng(); s.lat = ll.lat; s.lng = ll.lng; refreshLayer(s); });
+  rt.on('drag', () => { s.angle = Math.round(bearing([s.lat, s.lng], rt.getLatLng())); refreshLayer(s); });
   const fin = () => { save(); drawSymbols(); drawLineEdit(); };
   mv.on('dragend', fin);
   rt.on('dragend', fin);
@@ -971,6 +1024,14 @@ map.on('click', (e) => {
       s.angle = prev?.angle ?? (def.mode === 'orient' ? 90 : 0);
     }
     // pas de question de texte à la pose : on touche le symbole ensuite pour en ajouter un
+    if (placing.dim) {
+      s.dim = placing.dim;
+      chantier.symbols.push(s);
+      drawSymbols();
+      save();
+      startMove(s); // poignées ✥ / ⟳ tout de suite pour l'ajuster
+      return;
+    }
     chantier.symbols.push(s);
     rotSel = s;
     drawSymbols();

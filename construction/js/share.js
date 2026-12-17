@@ -51,7 +51,8 @@ function compact(chantier) {
     } else {
       const e = [k, ...rel(x.lat, x.lng)];
       if (def.mode === 'wedge' || def.mode === 'orient') e.push(Math.round(x.angle ?? 90));
-      if (x.text) e.push(x.text);
+      if (x.dim) e.push(x.text || '', x.dim); // couvert à sa vraie taille : [longueur, largeur] en m
+      else if (x.text) e.push(x.text);
       s.push(e);
     }
   }
@@ -103,7 +104,8 @@ export async function readPlan(hash) {
       let i = 3;
       // anciens liens : une bâche était un symbole sans angle (le champ suivant est alors son texte)
       if ((def.mode === 'wedge' || def.mode === 'orient') && typeof e[i] === 'number') s.angle = e[i++];
-      if (e[i] != null) s.text = e[i];
+      if (e[i]) s.text = e[i];
+      if (Array.isArray(e[i + 1])) s.dim = e[i + 1];
       symbols.push(s);
     }
   }

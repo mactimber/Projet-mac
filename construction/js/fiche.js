@@ -1,7 +1,7 @@
 // Fiche chantier (construction) et PSPS : affichée sur le téléphone et imprimable en A4 (PDF).
 
 import { SYMBOLS, SYMBOL_BY_KIND, symbolSvg } from './symbols.js';
-import { symbolLayer, esc, bearing, lengthOf, fmtLen, denivTxt, PARCEL_STYLE_OUTLINE } from './draw.js';
+import { symbolLayer, esc, bearing, lengthOf, fmtLen, denivTxt, dimTxt, setEtiquettes, PARCEL_STYLE_OUTLINE } from './draw.js';
 
 /** Zone du chantier sur les plans de la fiche : rempli de rouge, bien visible (comme le plan CFPF). */
 const PARCEL_FICHE = { color: '#d62d20', weight: 2.5, fillColor: '#e8573f', fillOpacity: 0.38 };
@@ -241,6 +241,7 @@ export function renderFiche(root, chantier, opt) {
   // Symboles affichés sur chaque plan (selon le groupe de symbols.js)
   // 1 plan (2 pages, par défaut) ou 2 plans séparés (3 pages) pour un chantier compliqué
   const deuxPlans = !!chantier.ficheDeuxPlans;
+  setEtiquettes(chantier.etiquettes); // longueurs / pentes affichées ou non, comme sur la carte
   const nbPages = (deuxPlans ? 2 : 1) + 3 + (photos.length ? 1 : 0);
   const pFiche = deuxPlans ? 3 : 2;
   const kindsSec = SYMBOLS.filter((d) => surPlan1(chantier, d.kind) && chantier.symbols.some((s) => s.kind === d.kind) && !['texte', 'zone'].includes(d.kind));
@@ -410,12 +411,12 @@ export function renderFiche(root, chantier, opt) {
 
     <h2 class="f-sec">Ouvrages à réaliser</h2>
     ${ouvrages.length ? `<table class="f-table">
-      <thead><tr><th>N°</th><th>Ouvrage</th><th>Description</th><th>Longueur, dénivelé</th><th>Photos</th></tr></thead>
+      <thead><tr><th>N°</th><th>Ouvrage</th><th>Description</th><th>Dimensions, dénivelé</th><th>Photos</th></tr></thead>
       <tbody>${ouvrages.map((o, i) => `<tr>
         <td>${i + 1}</td>
         <td class="f-tw">${symbolSvg(o.kind, 18)} ${esc(SYMBOL_BY_KIND[o.kind].label)}</td>
         <td>${esc(o.text || '')}</td>
-        <td>${o.pts ? `${fmtLen(lengthOf(o.pts))}${denivTxt(o) ? `<br><small>${esc(denivTxt(o))}</small>` : ''}` : ''}</td>
+        <td>${o.pts ? `${fmtLen(lengthOf(o.pts))}${denivTxt(o) ? `<br><small>${esc(denivTxt(o))}</small>` : ''}` : o.dim ? `${dimTxt(o.dim)}<br><small>${String(Math.round(o.dim[0] * o.dim[1] * 10) / 10).replace('.', ',')} m²</small>` : ''}</td>
         <td>${(o.photos || []).length || ''}</td></tr>`).join('')}</tbody></table>`
       : '<p class="missing">Aucun ouvrage placé sur la carte (étape 2). Touchez un ouvrage posé pour ajouter sa description et des photos.</p>'}
 
