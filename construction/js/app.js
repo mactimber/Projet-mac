@@ -413,6 +413,7 @@ function symbolPopup(s, latlng) {
     ${def.ouvrage ? `<div class="sp-desc">${esc(s.text || 'Sans description')}${s.pts ? ` · ${fmtLen(lengthOf(s.pts))}` : ''}</div>
       ${(s.photos || []).length ? `<div class="sp-photos">${s.photos.map((ph, i) => `<img src="${ph}" alt="Photo ${i + 1}" data-ph="${i}">`).join('')}</div>` : ''}
       <button type="button" data-a="text">${s.text ? 'Modifier la description' : 'Ajouter une description'}</button>
+      ${s.pts ? '<button type="button" data-a="len">Changer la longueur</button>' : ''}
       <label class="btn">📷 Ajouter une photo<input type="file" accept="image/*" capture="environment" data-a="photo" hidden></label>`
     : (def.mode === 'point' || def.mode === 'orient' || def.mode === 'line') && !def.coordLabel && !def.measure ? `<button type="button" data-a="text">${s.text ? 'Modifier le texte' : 'Ajouter un texte'}</button>` : ''}
     ${def.mode === 'zone' ? `<div class="sp-coord">${esc(s.text || '')} · ${formatArea(polygonArea(L.polygon(s.pts))).split(' (')[0]}</div><button type="button" data-a="text">Renommer</button><button type="button" data-a="color">Changer la couleur</button>` : ''}
@@ -456,6 +457,14 @@ function symbolPopup(s, latlng) {
   act('text', () => {
     const t = prompt(def.mode === 'zone' ? 'Nom de la zone :' : def.ouvrage ? DESC_PROMPT : 'Texte affiché à côté du symbole :', s.text || '');
     if (t !== null) s.text = t;
+  });
+  act('len', () => {
+    // garde le début et la direction, étire ou raccourcit toute la ligne
+    const actuel = lengthOf(s.pts);
+    const m = lireMetres(prompt('Longueur en mètres :', String(Math.round(actuel * 10) / 10).replace('.', ',')));
+    if (!m || !actuel) return;
+    const k = m / actuel, [la, lo] = s.pts[0];
+    s.pts = s.pts.map(([y, x]) => [la + (y - la) * k, lo + (x - lo) * k]);
   });
   act('color', () => {
     const i = ZONE_COLORS.indexOf(s.color || ZONE_COLORS[0]);
@@ -767,13 +776,36 @@ function backToPalette() {
   renderSymbolSheet();
 }
 
+/** Lit une longueur en mètres (« 12 », « 12,5 », « 12 m ») ; null si vide ou invalide. */
+function lireMetres(t) {
+  const n = parseFloat(String(t || '').replace(',', '.').replace(/[^0-9.]/g, ''));
+  return n > 0 && n < 10000 ? Math.round(n * 100) / 100 : null;
+}
+
+/** Point situé à « m » mètres de a, dans la direction de b (petites distances). */
+function pointAMetres(a, b, m) {
+  const k = Math.cos((a.lat * Math.PI) / 180);
+  const dx = (b.lng - a.lng) * k, dy = b.lat - a.lat;
+  const d = Math.hypot(dx, dy) || 1e-12;
+  const deg = m / ((Math.PI / 180) * 6371008.8); // même rayon que Leaflet (distanceTo)
+  return L.latLng(a.lat + (dy / d) * deg, a.lng + ((dx / d) * deg) / k);
+}
+
 function startPlacing(kind) {
   stopPlacing();
   const def = SYMBOL_BY_KIND[kind];
-  placing = { kind, pts: [] };
+  // Ouvrage en ligne (passerelle, escalier, barrière, mur…) : on peut donner sa longueur d'abord
+  let len = null;
+  if (def.ouvrage && def.mode === 'line') {
+    const r = prompt(`${def.label} : longueur en mètres ?\n(laisser vide pour la dessiner point par point)`, '');
+    if (r === null) return;
+    len = lireMetres(r);
+    if (r.trim() && !len) { toast('Longueur non comprise : dessin point par point'); }
+  }
+  placing = { kind, pts: [], len };
   map.getContainer().classList.add('placing');
   $('#sheet').hidden = true;
-  hint(def.hint, () => {
+  hint(len ? `${def.label} de ${String(len).replace('.', ',')} m : touchez le début, puis touchez dans la direction de l'ouvrage.` : def.hint, () => {
     if (def.mode === 'line' && placing?.pts.length >= 2) finishLine();
     if (def.mode === 'zone' && placing?.pts.length >= 3) finishZone();
     backToPalette();
@@ -847,6 +879,26 @@ map.on('click', (e) => {
     (placing.pts.length > 2 ? L.polygon : L.polyline)(placing.pts, { color, weight: 3, dashArray: '6 6', fillOpacity: 0.15 }).addTo(tempGroup);
     placing.pts.forEach((p) => L.circleMarker(p, { radius: 6, color: '#111', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(tempGroup));
     $('#hint-text').textContent = placing.pts.length < 3 ? 'Touchez le coin suivant.' : `${placing.pts.length} coins. Touchez le suivant, ou « Terminer » pour nommer la zone.`;
+    return;
+  }
+
+  if (def.mode === 'line' && placing.len) {
+    // longueur donnée : 1er toucher = début, 2e toucher = direction ; la longueur est exacte
+    if (!placing.pts.length) {
+      placing.pts.push(ll);
+      tempGroup.clearLayers();
+      L.circleMarker(ll, { radius: 7, color: '#111', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(tempGroup);
+      $('#hint-text').textContent = `Début posé. Touchez maintenant dans la direction de l'ouvrage (${String(placing.len).replace('.', ',')} m).`;
+      return;
+    }
+    const a = placing.pts[0];
+    if (map.latLngToContainerPoint(a).distanceTo(map.latLngToContainerPoint(ll)) < 4) return;
+    const fin = pointAMetres(a, ll, placing.len);
+    chantier.symbols.push({ id: uid(), kind: def.kind, pts: [[a.lat, a.lng], [fin.lat, fin.lng]] });
+    drawSymbols();
+    save();
+    toast(`${def.label} : ${String(placing.len).replace('.', ',')} m posés`);
+    backToPalette();
     return;
   }
 

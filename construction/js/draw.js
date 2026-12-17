@@ -41,7 +41,12 @@ function midPoint(pts) {
   return L.latLng(pts[0]);
 }
 
-export const fmtLen = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`);
+/** Longueur lisible : 12,5 m (dixième sous 100 m), 245 m, 1.25 km. */
+export const fmtLen = (m) => {
+  if (m >= 1000) return `${(m / 1000).toFixed(2)} km`;
+  if (m < 100) { const d = Math.round(m * 10) / 10; return `${String(d).replace('.', ',')} m`; }
+  return `${Math.round(m)} m`;
+};
 
 function headMarker(at, angle, color, size, interactive) {
   return L.marker(at, {
