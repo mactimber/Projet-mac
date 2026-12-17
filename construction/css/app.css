@@ -895,29 +895,3 @@ body.viewer #map { bottom: 0; }
 .iv-add { margin: 4px 0 2px; }
 .f-checks-4 + .f-dt { margin-top: 6px; }
 @media print { .f-iv .no-print, .iv-add { display: none !important; } }
-
-/* Feuille de contrôle journalier (imprimée seule) */
-.controle-print { display: none; }
-@media print {
-  .print-controle .page { display: none !important; }
-  #fiche.print-controle { min-height: 0 !important; height: auto !important; padding: 0 !important; }
-  html:has(#fiche.print-controle), html:has(#fiche.print-controle) body { height: auto !important; min-height: 0 !important; overflow: visible !important; }
-  .print-controle .controle-print { display: block; font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 10.5pt; }
-  .cj-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid var(--green); padding-bottom: 2mm; }
-  .cj-kick { font-size: 9pt; font-weight: 700; color: var(--green); letter-spacing: .04em; }
-  .cj-nom { font-size: 16pt; font-weight: 700; }
-  .cj-sub { font-size: 9.5pt; color: #333; }
-  .cj-logo { height: 14mm; }
-  .cj-mode { font-size: 9pt; margin: 2mm 0; }
-  .cj-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  .cj-table th, .cj-table td { border: 1px solid #555; padding: 1.2mm 1.5mm; vertical-align: middle; }
-  .cj-table th { background: #eef2f6; font-size: 8.5pt; text-align: left; }
-  .cj-table th:first-child { width: 62mm; }
-  .cj-table th.cj-j { font-weight: 400; color: #666; font-size: 7.5pt; text-align: center; }
-  .cj-table tbody td { height: 8.5mm; font-size: 9.5pt; }
-  .cj-vis td { background: #f6f6f6; }
-  .cj-rem { margin-top: 5mm; }
-  .cj-rem th:first-child, .cj-rem .cj-dt { width: 20mm; }
-  .cj-rem tbody td { height: 9mm; }
-  .cj-pied { font-size: 8.5pt; color: #444; margin-top: 3mm; }
-}

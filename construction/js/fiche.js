@@ -263,7 +263,6 @@ export function renderFiche(root, chantier, opt) {
     <span class="spacer"></span>
     <button type="button" id="fiche-plans" class="plans-choix ${deuxPlans ? 'on' : ''}" aria-pressed="${deuxPlans}" title="Chantier compliqué : plan de secours et plan d'organisation séparés">${deuxPlans ? '▣ 2 plans' : '▢ 1 plan'} · ${nbPages} pages</button>
     ${opt.onShare ? '<button type="button" id="fiche-share" title="Envoyer ce chantier à un collègue (WhatsApp, e-mail…)">📤 Envoyer</button>' : ''}
-    <button type="button" id="fiche-controle" title="Feuille à cocher chaque matin, à garder dans la roulotte">✅ Contrôle journalier</button>
     <button type="button" id="fiche-poche" title="Imprimer seulement l'encadré orange des urgences, en petit, à garder dans la poche">🪪 Carte de poche</button>
     <button type="button" id="fiche-print" class="primary">🖨 Imprimer / PDF</button>
   </div>
@@ -665,7 +664,6 @@ export function renderFiche(root, chantier, opt) {
     try { localStorage.setItem('poche-nb', String(n)); } catch (e) { /* stockage indisponible */ }
     printFiche(root, chantier, { poche: n });
   });
-  root.querySelector('#fiche-controle').addEventListener('click', () => printFiche(root, chantier, { controle: true }));
   root.querySelector('#fiche-share')?.addEventListener('click', () => opt.onShare());
   // Tableau dangers / mesures : chaque case modifiée est gardée par danger
   const dtBody = root.querySelector('#dt-body');
@@ -1120,36 +1118,7 @@ function updateTInset(chantier) {
 }
 
 /** Passe en mise en page A4, recadre la carte, attend les fonds de carte puis imprime. */
-/** Feuille de contrôle journalier : une ligne par point, une colonne par jour (cocher ou initiales). */
-const CONTROLES = [
-  ['Météo consultée, travail possible', 'Accès et point T libres, réseau ou radio OK'],
-  ['Signalisation et barrages en place', 'Rubalise et clôtures intactes'],
-  ['EPI portés par tous', 'Trousse de secours complète, secouriste présent'],
-  ['Machines et outils contrôlés', 'Échafaudages, garde-corps, étayages contrôlés'],
-  ['Équipe instruite (tâches et dangers du jour)', 'Nouvelle personne : instruction faite'],
-  ['Zone de travail rangée, déchets évacués', 'Fin de journée : chantier sécurisé'],
-].flat();
-function buildControle(root, chantier) {
-  root.querySelector('.controle-print')?.remove();
-  const info = chantier.info || {};
-  const jours = 10;
-  const d = (v) => (v ? v.split('-').reverse().join('.') : '');
-  const el = document.createElement('div');
-  el.className = 'controle-print';
-  el.innerHTML = `<div class="cj-head"><div><div class="cj-kick">CONTRÔLE JOURNALIER DE SÉCURITÉ</div><div class="cj-nom">${esc(info.name || 'Chantier')}</div>
-    <div class="cj-sub">${esc([info.lieu_h, info.date ? `du ${d(info.date)}${info.date_fin ? ` au ${d(info.date_fin)}` : ''}` : '', info.responsable ? `Responsable : ${info.responsable}` : ''].filter(Boolean).join(' · '))}</div></div>
-    <img src="img/logo-triage.jpg" alt="" class="cj-logo"></div>
-    <p class="cj-mode">Chaque matin avant le début des travaux : ✓ = en ordre · ✗ = pas en ordre (noter la mesure en bas) · – = pas concerné.</p>
-    <table class="cj-table"><thead><tr><th>Point à contrôler</th>${Array.from({ length: jours }, () => '<th class="cj-j">Date<br>&nbsp;</th>').join('')}</tr></thead>
-    <tbody>${CONTROLES.map((c) => `<tr><td>${esc(c)}</td>${'<td></td>'.repeat(jours)}</tr>`).join('')}
-    <tr class="cj-vis"><td><b>Visa du responsable</b></td>${'<td></td>'.repeat(jours)}</tr></tbody></table>
-    <table class="cj-table cj-rem"><thead><tr><th class="cj-dt">Date</th><th>Problème constaté</th><th>Mesure prise</th><th class="cj-dt">Visa</th></tr></thead>
-    <tbody>${'<tr><td></td><td></td><td></td><td></td></tr>'.repeat(7)}</tbody></table>
-    <p class="cj-pied">Urgence 144 · Coordonnées et point T : voir la fiche chantier et la carte de poche.</p>`;
-  root.appendChild(el);
-}
-
-export function printFiche(root, chantier, { poche = false, controle = false } = {}) {
+export function printFiche(root, chantier, { poche = false } = {}) {
   // Format de page selon l'orientation choisie (règle ajoutée après la feuille de style : elle l'emporte)
   let st = document.getElementById('page-orient');
   if (!st) {
@@ -1161,8 +1130,6 @@ export function printFiche(root, chantier, { poche = false, controle = false } =
   root.classList.add('print-layout');
   root.classList.toggle('print-poche', poche); // carte de poche : format carte de crédit, recto et verso
   if (poche) buildPoche(root, chantier, poche === true ? 1 : poche);
-  root.classList.toggle('print-controle', controle); // feuille de contrôle journalier seule
-  if (controle) buildControle(root, chantier);
   root.querySelectorAll('input[type=date]').forEach((d) => {
     d.classList.toggle('is-empty', !d.value);
     // à l'impression : la date en texte simple jj.mm.aaaa (sans icône calendrier ni cadre)
@@ -1207,7 +1174,7 @@ export function printFiche(root, chantier, { poche = false, controle = false } =
 window.addEventListener('afterprint', () => {
   const root = document.querySelector('#fiche.print-layout');
   if (!root) return;
-  root.classList.remove('print-layout', 'print-poche', 'print-controle');
+  root.classList.remove('print-layout', 'print-poche');
   if (ficheMap && dernierChantier) fitFicheMap(dernierChantier); // revient au cadrage enregistré (sans l'écraser)
   if (orgMap && dernierChantier) fitOrgMap(dernierChantier);
 });
